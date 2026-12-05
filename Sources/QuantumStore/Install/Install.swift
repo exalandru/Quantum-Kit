@@ -89,68 +89,80 @@ extension ModelStore {
             }
         }
 
-        // 4. Blobs.
+        // 4. Blobs, protected from GC by an install lease (spec §5.1b) from before the first download.
         let plan = try Self.plannedFiles(manifest)
         var distinct = Set<String>()
         let bytesTotal = plan.reduce(into: Int64(0)) { if distinct.insert($1.sha256).inserted { $0 += $1.bytes } }
-        var finished = Set<String>()
-        var bytesDone: Int64 = 0
         guard let source = manifest.source else {  // validate() guarantees it for published/upstream
             throw StoreError.manifestMismatch("missing source")
         }
-        for file in plan {
-            try Task.checkCancellation()
-            guard finished.insert(file.sha256).inserted else { continue }
-            if !blobs.contains(file.sha256) {
-                let url = try HuggingFaceURL.resolve(repo: source.repo, revision: source.revision, path: file.remote)
-                let base = bytesDone
-                let id = manifest.modelId
-                try await Self.downloadBlob(
-                    blobs, url: url, bytes: file.bytes, sha256: file.sha256, transport: transport
-                ) { written in
-                    progress?(InstallProgress(modelId: id, variant: variant, path: file.path,
-                                              bytesDone: base + written, bytesTotal: bytesTotal))
+        let leased = distinct.sorted()
+        try await addInstallDigests(leased)
+        let result: InstalledModel
+        do {
+            var finished = Set<String>()
+            var bytesDone: Int64 = 0
+            for file in plan {
+                try Task.checkCancellation()
+                guard finished.insert(file.sha256).inserted else { continue }
+                if !blobs.contains(file.sha256) {
+                    let url = try HuggingFaceURL.resolve(repo: source.repo, revision: source.revision, path: file.remote)
+                    let base = bytesDone
+                    let id = manifest.modelId
+                    try await Self.downloadBlob(
+                        blobs, url: url, bytes: file.bytes, sha256: file.sha256, transport: transport
+                    ) { written in
+                        progress?(InstallProgress(modelId: id, variant: variant, path: file.path,
+                                                  bytesDone: base + written, bytesTotal: bytesTotal))
+                    }
                 }
+                bytesDone += file.bytes
             }
-            bytesDone += file.bytes
-        }
 
-        // 5. Manifest + bookkeeping under the store lock.
-        let layout = self.layout
-        let licenseId = manifest.license.id
-        let installedAt = ISO8601DateFormatter().string(from: Date())
-        let accepted = acceptedAt
-        return try await mutateInstalls { installs in
-            if let existing = Self.installedEntry(in: installs, manifest) {
-                guard existing.manifestSha256 == digest else {
-                    throw StoreError.releaseConflict(modelId: manifest.modelId, variant: variant, release: manifest.release)
+            // 5. Manifest + bookkeeping under the store lock.
+            let layout = self.layout
+            let licenseId = manifest.license.id
+            let installedAt = ISO8601DateFormatter().string(from: Date())
+            let accepted = acceptedAt
+            result = try await mutateInstalls { installs in
+                if let existing = Self.installedEntry(in: installs, manifest) {
+                    guard existing.manifestSha256 == digest else {
+                        throw StoreError.releaseConflict(modelId: manifest.modelId, variant: variant, release: manifest.release)
+                    }
+                    Self.addRequirement(&installs, app: app, manifest: manifest, minRelease: minRelease)
+                    return existing
                 }
+                let dest = layout.manifestURL(modelId: manifest.modelId, variant: variant, release: manifest.release)
+                try BlobStore.makeDirectory(dest.deletingLastPathComponent())
+                try AtomicFile.write(manifestBytes, to: dest)
+                let record = InstalledModel(
+                    modelId: manifest.modelId, variant: variant, release: manifest.release, manifestSha256: digest,
+                    origin: manifest.origin, licenseId: licenseId, licenseAcceptedAt: accepted, installedAt: installedAt)
+                installs.installed.append(record)
                 Self.addRequirement(&installs, app: app, manifest: manifest, minRelease: minRelease)
-                return existing
+                return record
             }
-            let dest = layout.manifestURL(modelId: manifest.modelId, variant: variant, release: manifest.release)
-            try BlobStore.makeDirectory(dest.deletingLastPathComponent())
-            try AtomicFile.write(manifestBytes, to: dest)
-            let record = InstalledModel(
-                modelId: manifest.modelId, variant: variant, release: manifest.release, manifestSha256: digest,
-                origin: manifest.origin, licenseId: licenseId, licenseAcceptedAt: accepted, installedAt: installedAt)
-            installs.installed.append(record)
-            Self.addRequirement(&installs, app: app, manifest: manifest, minRelease: minRelease)
-            return record
+        } catch {
+            try? await removeInstallDigests(leased)  // best effort; a crash leaves a dead lease that GC ignores
+            throw error
         }
+        try? await removeInstallDigests(leased)
+        return result
     }
 
     // MARK: - Helpers
 
-    private static func installedEntry(in installs: Installs, _ m: ModelManifest) -> InstalledModel? {
+    static func installedEntry(in installs: Installs, _ m: ModelManifest) -> InstalledModel? {
         installs.installed.first { $0.modelId == m.modelId && $0.variant == m.variant && $0.release == m.release }
     }
 
-    /// Adds `(app, modelId, variant, minRelease)` unless the app already has a requirement for that
-    /// (modelId, variant); an existing requirement is left unchanged.
-    private static func addRequirement(_ installs: inout Installs, app: String, manifest m: ModelManifest, minRelease: Int) {
-        guard !installs.requirements.contains(where: { $0.app == app && $0.modelId == m.modelId && $0.variant == m.variant })
-        else { return }
+    /// Adds `(app, modelId, variant, minRelease)`; an existing requirement for (app, modelId, variant)
+    /// keeps one entry with `minRelease = max(old, new)` (spec §5.3).
+    static func addRequirement(_ installs: inout Installs, app: String, manifest m: ModelManifest, minRelease: Int) {
+        if let i = installs.requirements.firstIndex(where: { $0.app == app && $0.modelId == m.modelId && $0.variant == m.variant }) {
+            installs.requirements[i].minRelease = max(installs.requirements[i].minRelease, minRelease)
+            return
+        }
         installs.requirements.append(
             InstallRequirement(app: app, modelId: m.modelId, variant: m.variant, minRelease: minRelease))
     }

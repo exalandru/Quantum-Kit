@@ -5,10 +5,13 @@ public actor ModelStore {
     public nonisolated let layout: StoreLayout
     public nonisolated let lock: FileLock
     public nonisolated let blobs: BlobStore
+    /// Names this process's lease file (`leases/<pid>-<bundleId>.json`).
+    public nonisolated let bundleId: String
     private var opened = false
 
-    public init(layout: StoreLayout) {
+    public init(layout: StoreLayout, bundleId: String = Bundle.main.bundleIdentifier ?? "unknown") {
         self.layout = layout
+        self.bundleId = bundleId
         self.lock = FileLock(url: layout.lockFile)
         self.blobs = BlobStore(layout: layout)
     }
@@ -60,11 +63,29 @@ public actor ModelStore {
         }
     }
 
-    private static func readInstalls(_ url: URL) throws -> Installs {
+    /// open → lock → `body` (synchronous, runs while the store lock is held).
+    func locked<T>(_ body: () throws -> T) async throws -> T {
+        try await open()
+        return try await lock.withExclusiveLock(body)
+    }
+
+    static func readInstalls(_ url: URL) throws -> Installs {
         let data: Data
         do { data = try Data(contentsOf: url) } catch let e as NSError {
             throw StoreError.io(errno: e.domain == NSPOSIXErrorDomain ? Int32(e.code) : ENOENT, path: url.path)
         }
         do { return try Installs.decode(from: data) } catch { throw StoreError.corrupt(path: url.path) }
+    }
+
+    /// Removes the requirement of `app` for (modelId, variant). Does not run GC.
+    public func removeRequirement(app: String, modelId: String, variant: Variant) async throws {
+        try await mutateInstalls { installs in
+            installs.requirements.removeAll { $0.app == app && $0.modelId == modelId && $0.variant == variant }
+        }
+    }
+
+    /// Removes every requirement of `app`. Does not run GC.
+    public func removeRequirements(app: String) async throws {
+        try await mutateInstalls { installs in installs.requirements.removeAll { $0.app == app } }
     }
 }

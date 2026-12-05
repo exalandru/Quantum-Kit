@@ -24,6 +24,17 @@ public enum StoreError: Error, Equatable, Sendable {
     case notCanonical
     /// A different manifest is already installed for the same (modelId, variant, release).
     case releaseConflict(modelId: String, variant: Variant, release: Int)
+    /// The app has no requirement for (modelId, variant).
+    case notRequired(app: String, modelId: String, variant: Variant)
+    /// No installed release of (modelId, variant) is ≥ the required `minRelease`.
+    case notInstalled(modelId: String, variant: Variant, minRelease: Int)
+    /// The logical path is not a file of the resolved manifest.
+    case unknownPath(String)
+    /// A `from` component names a model/variant/release that is not installed.
+    case missingDependency(String)
+    /// A lease file of a running process cannot be decoded (e.g. a newer lease schema): GC refuses to
+    /// delete anything, since what that lease protects is unknown (fail closed).
+    case unreadableLease(path: String)
 }
 
 extension StoreError {

@@ -5,6 +5,7 @@ import QuantumStore
 // Test-only helper driven by the QuantumStore tests. Not a product.
 //   lock-append <root> <logfile> <tag> <holdMillis>
 //   write-hang  <root>
+//   resolve-hold <root> <bundleId> <modelId> <variant> <app>   (resolves, prints READY, blocks until killed)
 
 func fail(_ message: String) -> Never {
     fputs("QuantumStoreTestHelper: \(message)\n", stderr)
@@ -46,6 +47,17 @@ case "write-hang":
         }
     } catch { fail("\(error)") }
     fail("write-hang returned: the hang hook is not enabled")
+case "resolve-hold":
+    guard args.count == 7, let variant = Variant(rawValue: args[5]) else {
+        fail("usage: resolve-hold <root> <bundleId> <modelId> <variant> <app>")
+    }
+    let store = ModelStore(layout: StoreLayout(root: URL(fileURLWithPath: args[2], isDirectory: true)), bundleId: args[3])
+    do {
+        _ = try await store.resolve(modelId: args[4], variant: variant, app: args[6])
+        fputs("READY\n", stdout)
+        fflush(stdout)
+    } catch { fail("\(error)") }
+    while true { pause() }
 default:
     fail("unknown command \(args[1])")
 }
