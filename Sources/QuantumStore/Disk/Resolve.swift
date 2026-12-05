@@ -30,8 +30,8 @@ extension ModelStore {
     /// this process's lease and returns the blob URLs (spec §5.2). Selection, manifest check and lease
     /// write happen under the store lock, so GC cannot interleave.
     public func resolve(modelId: String, variant: Variant, app: String) async throws -> ResolvedModel {
-        let layout = self.layout, id = bundleId, blobs = self.blobs
-        return try await locked {
+        let id = bundleId
+        return try await lockedBlobs { layout in
             let installs = try Self.readInstalls(layout.installsJSON)
             guard let req = installs.requirements.first(where: {
                 $0.app == app && $0.modelId == modelId && $0.variant == variant
@@ -47,7 +47,7 @@ extension ModelStore {
             else { throw StoreError.corrupt(path: path.path) }
 
             var files: [String: URL] = [:]
-            for r in manifest.allFileRecords { files[r.path] = try blobs.url(for: r.sha256) }
+            for r in manifest.allFileRecords { files[r.path] = try BlobStore(layout: layout).url(for: r.sha256) }
             try LeaseFiles.update(layout, bundleId: id) { $0.manifests.append(entry.manifestSha256) }
             return ResolvedModel(manifest: manifest, manifestSha256: entry.manifestSha256, allFiles: files)
         }

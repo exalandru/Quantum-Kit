@@ -84,4 +84,13 @@ public enum HuggingFaceURL {
         guard let url = URL(string: string) else { throw StoreError.manifestMismatch("unbuildable URL \(string)") }
         return url
     }
+
+    /// `https://huggingface.co/datasets/{repo}/resolve/{revision}/{path}` (dataset repositories).
+    public static func resolveDataset(repo: String, revision: String, path: String) throws -> URL {
+        let repoPart = repo.split(separator: "/", omittingEmptySubsequences: false).map(encode).joined(separator: "/")
+        let pathPart = path.split(separator: "/", omittingEmptySubsequences: false).map(encode).joined(separator: "/")
+        let string = "https://huggingface.co/datasets/\(repoPart)/resolve/\(encode(Substring(revision)))/\(pathPart)"
+        guard let url = URL(string: string) else { throw StoreError.manifestMismatch("unbuildable URL \(string)") }
+        return url
+    }
 }

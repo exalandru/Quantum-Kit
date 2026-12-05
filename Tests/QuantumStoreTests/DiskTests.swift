@@ -343,9 +343,10 @@ final class OverlapCounter: @unchecked Sendable {
     @Test func relocatedBlobRootKeepsTmpBesideBlobs() async throws {
         let root = try freshDirectory(), blobRoot = try freshDirectory()
         defer { try? FileManager.default.removeItem(at: root); try? FileManager.default.removeItem(at: blobRoot) }
-        let layout = StoreLayout(root: root, blobRoot: blobRoot)
-        let store = ModelStore(layout: layout)
+        // S5: the blob root now comes from store.json (relocation), not from the layout given to `init`.
+        let store = ModelStore(layout: StoreLayout(root: root))
         try await store.open()
+        try await store.relocateBlobs(to: blobRoot)
         let data = samples(10)
         let w = try store.blobs.makeWriter()
         try w.append(data)

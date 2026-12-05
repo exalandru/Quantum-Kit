@@ -69,8 +69,10 @@ enum LeaseFiles {
 
 extension ModelStore {
     func addInstallDigests(_ digests: [String]) async throws {
-        let layout = self.layout, id = bundleId
-        try await locked { try LeaseFiles.update(layout, bundleId: id) { $0.installDigests.append(contentsOf: digests) } }
+        let id = bundleId
+        try await lockedBlobs { layout in
+            try LeaseFiles.update(layout, bundleId: id) { $0.installDigests.append(contentsOf: digests) }
+        }
     }
 
     func removeInstallDigests(_ digests: [String]) async throws {

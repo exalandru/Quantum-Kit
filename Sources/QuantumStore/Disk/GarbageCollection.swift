@@ -20,8 +20,7 @@ extension ModelStore {
 
     /// `now` is injectable for the 24 h rule of `tmp/*.part`.
     func collectGarbage(now: Date) async throws -> GCReport {
-        let layout = self.layout
-        return try await locked { try Self.collectLocked(layout: layout, now: now) }
+        return try await lockedBlobs { layout in try Self.collectLocked(layout: layout, now: now) }
     }
 
     static let partMaxAge: TimeInterval = 24 * 3600

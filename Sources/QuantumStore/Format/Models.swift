@@ -316,11 +316,18 @@ public struct StoreInfo: VersionedDocument, Hashable {
     /// Base64 of the security-scoped bookmark of the relocated blob root; absent/null when not relocated.
     public var blobRootBookmark: String?
     public var lastCatalogSequence: Int?
+    /// SHA-256 of the last accepted catalogue bytes (spec §4.1).
+    public var lastCatalogSha256: String?
     public var createdAt: String
+    /// Set only between the commit point of a blob relocation and the end of the old-location deletion
+    /// (spec §4.3): base64 bookmark of the previous blob root, or `"root"` for the store root.
+    public var oldBlobRootBookmark: String?
     public init(schema: String = StoreInfo.schemaIdentifier, blobRootBookmark: String? = nil,
-                lastCatalogSequence: Int? = nil, createdAt: String) {
+                lastCatalogSequence: Int? = nil, createdAt: String,
+                lastCatalogSha256: String? = nil, oldBlobRootBookmark: String? = nil) {
         self.schema = schema; self.blobRootBookmark = blobRootBookmark
         self.lastCatalogSequence = lastCatalogSequence; self.createdAt = createdAt
+        self.lastCatalogSha256 = lastCatalogSha256; self.oldBlobRootBookmark = oldBlobRootBookmark
     }
 }
 

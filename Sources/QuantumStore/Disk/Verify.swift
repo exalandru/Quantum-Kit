@@ -16,7 +16,7 @@ extension ModelStore {
     /// Re-hashes every blob without holding the lock, then removes mismatching blobs and every manifest
     /// referencing them under the lock (spec §5.5). Requirements are kept.
     public func verify() async throws -> VerifyReport {
-        try await open()
+        try await requireOnline()
         let layout = self.layout
         var report = VerifyReport()
         var bad: [(digest: String, identity: Identity)] = []
@@ -31,8 +31,8 @@ extension ModelStore {
             }
         }
         guard !bad.isEmpty else { return report }
-        let blobs = self.blobs
-        return try await locked {
+        return try await lockedBlobs { layout in
+            let blobs = BlobStore(layout: layout)
             var installs = try Self.readInstalls(layout.installsJSON)
             var corrupt = Set<String>()
             for b in bad {

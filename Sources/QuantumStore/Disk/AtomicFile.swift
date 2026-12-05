@@ -73,6 +73,13 @@ public enum AtomicFile {
 /// Test-only hook, enabled solely by the environment variable below.
 enum TestHooks {
     static let hangEnv = "QUANTUM_STORE_TEST_HANG_BEFORE_RENAME"
+    static let crashAfterRelocationCommitEnv = "QUANTUM_STORE_TEST_CRASH_AFTER_COMMIT"
+
+    /// Terminates the process right after the relocation commit write (crash witness).
+    static func crashAfterRelocationCommitIfRequested() {
+        guard getenv(crashAfterRelocationCommitEnv).map({ String(cString: $0) }) == "1" else { return }
+        _exit(9)
+    }
 
     static func hangBeforeRenameIfRequested() {
         guard getenv(hangEnv).map({ String(cString: $0) }) == "1" else { return }

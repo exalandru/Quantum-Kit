@@ -5,6 +5,7 @@ import QuantumStore
 // Test-only helper driven by the QuantumStore tests. Not a product.
 //   lock-append <root> <logfile> <tag> <holdMillis>
 //   write-hang  <root>
+//   relocate    <root> <newRoot>   (relocates the blobs; with QUANTUM_STORE_TEST_CRASH_AFTER_COMMIT=1 exits 9 after the commit)
 //   resolve-hold <root> <bundleId> <modelId> <variant> <app>   (resolves, prints READY, blocks until killed)
 
 func fail(_ message: String) -> Never {
@@ -47,6 +48,12 @@ case "write-hang":
         }
     } catch { fail("\(error)") }
     fail("write-hang returned: the hang hook is not enabled")
+case "relocate":
+    guard args.count == 4 else { fail("usage: relocate <root> <newRoot>") }
+    let store = ModelStore(layout: StoreLayout(root: URL(fileURLWithPath: args[2], isDirectory: true)))
+    do {
+        try await store.relocateBlobs(to: URL(fileURLWithPath: args[3], isDirectory: true))
+    } catch { fail("\(error)") }
 case "resolve-hold":
     guard args.count == 7, let variant = Variant(rawValue: args[5]) else {
         fail("usage: resolve-hold <root> <bundleId> <modelId> <variant> <app>")

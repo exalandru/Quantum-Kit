@@ -39,7 +39,7 @@ extension ModelStore {
     ) async throws -> InstalledModel {
         guard entry.origin != .localConversion else { throw StoreError.notInstallable(entry.origin) }
         guard let ref = entry.variants[variant.rawValue]?.manifest else { throw StoreError.noManifest(variant) }
-        try await open()
+        try await requireOnline()
 
         // 1. Manifest.
         let manifestURL = try HuggingFaceURL.resolve(repo: ref.repo, revision: ref.revision, path: ref.path)

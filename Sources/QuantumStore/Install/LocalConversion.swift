@@ -14,7 +14,7 @@ extension ModelStore {
         guard manifest.origin == .localConversion else {
             throw StoreError.manifestMismatch("origin \(manifest.origin.rawValue)")
         }
-        try await open()
+        try await requireOnline()
 
         // Files: every non-`from` file supplied with matching bytes/sha, nothing else.
         var expected: [String: (bytes: Int64, sha256: String)] = [:]

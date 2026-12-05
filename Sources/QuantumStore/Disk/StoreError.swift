@@ -35,6 +35,16 @@ public enum StoreError: Error, Equatable, Sendable {
     /// A lease file of a running process cannot be decoded (e.g. a newer lease schema): GC refuses to
     /// delete anything, since what that lease protects is unknown (fail closed).
     case unreadableLease(path: String)
+    /// The blob root (relocated, e.g. an external volume) cannot be reached; `volume` is its last known name.
+    case storeOffline(volume: String)
+    /// A live process has blobs of an install in progress; the blobs cannot be relocated now.
+    case busy
+    /// The fetched catalogue has a lower `sequence` than the last accepted one.
+    case catalogueRollback(have: Int, got: Int)
+    /// The fetched catalogue has the accepted `sequence` but different bytes.
+    case catalogueConflict
+    /// The App Group container is unavailable (entitlement missing).
+    case noAppGroup(String)
 }
 
 extension StoreError {

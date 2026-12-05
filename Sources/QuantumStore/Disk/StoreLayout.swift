@@ -13,6 +13,7 @@ public struct StoreLayout: Sendable, Hashable {
 
     public var storeJSON: URL { root.appendingPathComponent("store.json") }
     public var lockFile: URL { root.appendingPathComponent("store.lock") }
+    public var catalogJSON: URL { root.appendingPathComponent("catalog.json") }
     public var installsJSON: URL { root.appendingPathComponent("installs.json") }
     public var manifestsDir: URL { root.appendingPathComponent("manifests", isDirectory: true) }
     public var leasesDir: URL { root.appendingPathComponent("leases", isDirectory: true) }
