@@ -1,0 +1,146 @@
+{
+  "schema": "quantum-model/1",
+  "modelId": "ltx-2.5",
+  "displayName": "LTX-2.5",
+  "variant": "q6",
+  "release": 3,
+  "origin": "published",
+  "engine": {
+    "family": "ltx25",
+    "formatVersion": 1,
+    "predicateVersion": 1
+  },
+  "quantization": {
+    "recipe": "ltx25-r2",
+    "bits": 6,
+    "groupSize": 64,
+    "componentPrecision": {
+      "transformer": "q6",
+      "text_encoder": "q8",
+      "video_vae": "bf16",
+      "audio_vae": "bf16",
+      "upscaler": "bf16",
+      "tokenizer": "none"
+    },
+    "keepBF16": [
+      "connectors",
+      "text_encoder:self_attn.o_proj"
+    ]
+  },
+  "provenance": {
+    "sourceRepo": "Lightricks/LTX-2.5",
+    "sourceRevision": "69ecadd4932572caf956135d41cbcdbd697aa442",
+    "converter": {
+      "repo": "exalandru/Quantum-Film-Maker",
+      "commit": "3f5a1c9d7b2e4a8806c1d9e7f4b3a2c5d8e6f901"
+    },
+    "createdAt": "2026-12-20T10:00:00Z"
+  },
+  "license": {
+    "id": "ltx-2-community",
+    "name": "LTX-2 Community License",
+    "file": "LICENSE",
+    "notice": "NOTICE",
+    "acceptance": "click-through",
+    "restrictions": [
+      "revenue-threshold"
+    ],
+    "label": null,
+    "contentFilter": "none"
+  },
+  "source": {
+    "repo": "exalandru/LTX-2.5-Quantum-MLX",
+    "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921"
+  },
+  "requires": {
+    "storeClient": 1,
+    "recommendedMemoryGB": 64
+  },
+  "components": {
+    "transformer": {
+      "precision": "q6",
+      "files": [
+        {
+          "path": "transformer/model-00001.safetensors",
+          "remote": "q6/transformer/model-00001.safetensors",
+          "bytes": 4294967296,
+          "sha256": "d359b14da419fa73281340f99f3a4df18d6ed8c985771a888844e4952d6202f1"
+        },
+        {
+          "path": "transformer/model-00002.safetensors",
+          "remote": "q6/transformer/model-00002.safetensors",
+          "bytes": 3221225472,
+          "sha256": "1cfddc3f4e039b39e808c9f98e56c42dedde39733fefa7d531cf94dddf7d4286"
+        }
+      ]
+    },
+    "text_encoder": {
+      "precision": "q8",
+      "files": [
+        {
+          "path": "text_encoder/model.safetensors",
+          "remote": "q8/text_encoder/model.safetensors",
+          "bytes": 12884901888,
+          "sha256": "c60d0bd882a75206ca240a77a41aa051590144f8dc4f0f3b7578f02e683af73e"
+        }
+      ]
+    },
+    "video_vae": {
+      "precision": "bf16",
+      "files": [
+        {
+          "path": "video_vae/ltx-2.5-video-vae-conv-bf16.safetensors",
+          "remote": "common/video_vae/ltx-2.5-video-vae-conv-bf16.safetensors",
+          "bytes": 1476395008,
+          "sha256": "5fe985ed666ff3731d8d8261d502f8e6312b2ff5aea77646406a66c1247e1ec3"
+        }
+      ]
+    },
+    "audio_vae": {
+      "precision": "bf16",
+      "files": [
+        {
+          "path": "audio_vae/ltx-2.5-audio-vae-bf16.safetensors",
+          "remote": "common/audio_vae/ltx-2.5-audio-vae-bf16.safetensors",
+          "bytes": 212860928,
+          "sha256": "3218833b0d321a6a07805bbab8ba4e8dd67b174f7fe8789e0c377ddf31ea92a2"
+        }
+      ]
+    },
+    "upscaler": {
+      "precision": "bf16",
+      "files": [
+        {
+          "path": "upscaler/ltx-2.5-upscaler-bf16.safetensors",
+          "remote": "common/upscaler/ltx-2.5-upscaler-bf16.safetensors",
+          "bytes": 995733504,
+          "sha256": "d5b87212daa1efc1269035fb9d874f73848a07d3491718f111364d49c3c39997"
+        }
+      ]
+    },
+    "tokenizer": {
+      "precision": "none",
+      "files": [
+        {
+          "path": "tokenizer/tokenizer.json",
+          "remote": "common/tokenizer/tokenizer.json",
+          "bytes": 33384568,
+          "sha256": "e6be98140d163a420d4578e4bfe2f47308c8ed39630b8520098d7ab27e415731"
+        }
+      ]
+    }
+  },
+  "files": {
+    "LICENSE": {
+      "remote": "LICENSE",
+      "bytes": 21000,
+      "sha256": "3ce3a43409286e516392473f2652e5af2d78b26c3d013b354c950c7bf9bd97f9"
+    },
+    "NOTICE": {
+      "remote": "NOTICE",
+      "bytes": 900,
+      "sha256": "1ec203aadef2f3e148b776a6c2aff198e7df6cd53c35d24f1722785fcbb9834b"
+    }
+  },
+  "totalBytes": 23119490564
+}

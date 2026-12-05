@@ -1,0 +1,75 @@
+{
+  "schema": "quantum-catalog/1",
+  "sequence": 42,
+  "generatedAt": "2026-12-20T10:05:00Z",
+  "models": [
+    {
+      "modelId": "ltx-2.5",
+      "displayName": "LTX-2.5",
+      "origin": "published",
+      "license": {
+        "id": "ltx-2-community",
+        "name": "LTX-2 Community License",
+        "acceptance": "click-through",
+        "label": null
+      },
+      "release": 3,
+      "variants": {
+        "q8": {
+          "manifest": {
+            "repo": "exalandru/LTX-2.5-Quantum-MLX",
+            "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921",
+            "path": "q8/quantum-model.json",
+            "sha256": "ed9603e43e6db0032b80832b974e19d390560556d3b30af3c0ca08dbea73ab17",
+            "bytes": 9000
+          },
+          "totalBytes": 41000000000
+        },
+        "q6": {
+          "manifest": {
+            "repo": "exalandru/LTX-2.5-Quantum-MLX",
+            "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921",
+            "path": "q6/quantum-model.json",
+            "sha256": "9f1213d28595fae53e5a8110446de60017de0e85cf167d0ed6cd275fa1523f28",
+            "bytes": 9100
+          },
+          "totalBytes": 23119490564
+        },
+        "q4": {
+          "manifest": {
+            "repo": "exalandru/LTX-2.5-Quantum-MLX",
+            "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921",
+            "path": "q4/quantum-model.json",
+            "sha256": "8731e179ee1259800613d2e5bf45997b3da47b0fb1e8912340f1f6169b81b594",
+            "bytes": 9200
+          },
+          "totalBytes": 33800000000
+        }
+      }
+    },
+    {
+      "modelId": "minimax-h3-image",
+      "displayName": "MiniMax H3-Image",
+      "origin": "local-conversion",
+      "license": {
+        "id": "minimax-community",
+        "acceptance": "click-through",
+        "restrictions": [
+          "territory"
+        ],
+        "label": "Not licensed in the EU, UK, KR, US"
+      },
+      "upstream": {
+        "repo": "MiniMaxAI/MiniMax-H3-Image",
+        "revision": "8ced6006a1b2c3d4e5f60718293a4b5c6d7e8f90"
+      },
+      "variants": {
+        "q8": {
+          "estimatedBytes": 61000000000
+        },
+        "q6": {},
+        "q4": {}
+      }
+    }
+  ]
+}

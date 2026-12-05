@@ -1,0 +1,362 @@
+import Foundation
+
+// MARK: - Enums
+
+public enum Variant: String, Codable, Sendable, CaseIterable { case q8, q6, q4, native }
+public enum Origin: String, Codable, Sendable, CaseIterable {
+    case published
+    case localConversion = "local-conversion"
+    case upstream
+}
+public enum Precision: String, Codable, Sendable, CaseIterable { case q8, q6, q4, bf16, fp16, fp32, none }
+public enum Acceptance: String, Codable, Sendable, CaseIterable {
+    case none
+    case clickThrough = "click-through"
+}
+public enum ContentFilter: String, Codable, Sendable, CaseIterable { case required, none }
+
+// MARK: - Versioned document protocol
+
+/// A top-level document with a `schema` string. `decode(from:)` refuses an unknown schema major and
+/// ignores unknown fields.
+public protocol VersionedDocument: Codable, Sendable {
+    static var schemaIdentifier: String { get }
+    var schema: String { get }
+}
+
+extension VersionedDocument {
+    static func checkSchema(in value: JSONValue) throws {
+        guard let schema = value["schema"]?.stringValue else {
+            throw FormatError.malformed("missing string field 'schema'")
+        }
+        guard schema == schemaIdentifier else { throw FormatError.unsupportedSchema(schema) }
+    }
+
+    /// The value as a `JSONValue` tree.
+    public var jsonValue: JSONValue {
+        get throws {
+            let data = try JSONEncoder().encode(self)
+            return try JSONDecoder().decode(JSONValue.self, from: data)
+        }
+    }
+
+    public init(jsonValue: JSONValue) throws {
+        try Self.checkSchema(in: jsonValue)
+        do {
+            let data = try JSONEncoder().encode(jsonValue)
+            self = try JSONDecoder().decode(Self.self, from: data)
+        } catch let error as DecodingError {
+            throw FormatError.malformed(String(describing: error))
+        }
+    }
+
+    /// Decodes JSON bytes: schema check first, then the typed decode (unknown fields dropped).
+    public static func decode(from data: Data) throws -> Self {
+        let tree: JSONValue
+        do { tree = try JSONValue(jsonData: data) } catch {
+            throw FormatError.malformed(String(describing: error))
+        }
+        return try Self(jsonValue: tree)
+    }
+
+    /// Canonical JSON bytes (spec §2.3).
+    public var canonicalData: Data {
+        get throws { CanonicalJSON.encode(try jsonValue) }
+    }
+
+    /// `sha256Hex(CanonicalJSON.encode(jsonValue))`.
+    public var canonicalSHA256: String {
+        get throws { CanonicalJSON.sha256Hex(try canonicalData) }
+    }
+}
+
+// MARK: - Shared pieces
+
+public struct Engine: Codable, Sendable, Hashable {
+    public var family: String
+    public var formatVersion: Int
+    public var predicateVersion: Int
+    public init(family: String, formatVersion: Int, predicateVersion: Int) {
+        self.family = family; self.formatVersion = formatVersion; self.predicateVersion = predicateVersion
+    }
+}
+
+public struct Quantization: Codable, Sendable, Hashable {
+    public var recipe: String
+    public var bits: Int
+    public var groupSize: Int
+    public var componentPrecision: [String: Precision]
+    public var keepBF16: [String]?
+    public init(recipe: String, bits: Int, groupSize: Int,
+                componentPrecision: [String: Precision], keepBF16: [String]? = nil) {
+        self.recipe = recipe; self.bits = bits; self.groupSize = groupSize
+        self.componentPrecision = componentPrecision; self.keepBF16 = keepBF16
+    }
+}
+
+public struct Converter: Codable, Sendable, Hashable {
+    public var repo: String
+    public var commit: String
+    public init(repo: String, commit: String) { self.repo = repo; self.commit = commit }
+}
+
+public struct Provenance: Codable, Sendable, Hashable {
+    public var sourceRepo: String
+    public var sourceRevision: String
+    public var converter: Converter?
+    public var createdAt: String
+    public init(sourceRepo: String, sourceRevision: String, converter: Converter? = nil, createdAt: String) {
+        self.sourceRepo = sourceRepo; self.sourceRevision = sourceRevision
+        self.converter = converter; self.createdAt = createdAt
+    }
+}
+
+public struct License: Codable, Sendable, Hashable {
+    public var id: String
+    public var name: String
+    public var file: String?
+    public var notice: String?
+    public var acceptance: Acceptance
+    public var restrictions: [String]?
+    public var label: String?
+    public var contentFilter: ContentFilter
+    public init(id: String, name: String, file: String? = nil, notice: String? = nil,
+                acceptance: Acceptance, restrictions: [String]? = nil, label: String? = nil,
+                contentFilter: ContentFilter) {
+        self.id = id; self.name = name; self.file = file; self.notice = notice
+        self.acceptance = acceptance; self.restrictions = restrictions; self.label = label
+        self.contentFilter = contentFilter
+    }
+}
+
+/// A repository pinned to a commit (manifest `source`, catalogue `upstream`).
+public struct SourcePin: Codable, Sendable, Hashable {
+    public var repo: String
+    public var revision: String
+    public init(repo: String, revision: String) { self.repo = repo; self.revision = revision }
+}
+
+public struct Requires: Codable, Sendable, Hashable {
+    public var storeClient: Int
+    public var recommendedMemoryGB: Int?
+    public init(storeClient: Int, recommendedMemoryGB: Int? = nil) {
+        self.storeClient = storeClient; self.recommendedMemoryGB = recommendedMemoryGB
+    }
+}
+
+public struct FileEntry: Codable, Sendable, Hashable {
+    public var path: String
+    public var remote: String?
+    public var bytes: Int64
+    public var sha256: String
+    public init(path: String, remote: String? = nil, bytes: Int64, sha256: String) {
+        self.path = path; self.remote = remote; self.bytes = bytes; self.sha256 = sha256
+    }
+}
+
+/// Entry of the manifest `files` map (non-component files; the logical path is the map key).
+public struct AuxiliaryFile: Codable, Sendable, Hashable {
+    public var remote: String?
+    public var bytes: Int64
+    public var sha256: String
+    public init(remote: String? = nil, bytes: Int64, sha256: String) {
+        self.remote = remote; self.bytes = bytes; self.sha256 = sha256
+    }
+}
+
+public struct ComponentSource: Codable, Sendable, Hashable {
+    public var modelId: String
+    public var variant: Variant
+    public var release: Int
+    public init(modelId: String, variant: Variant, release: Int) {
+        self.modelId = modelId; self.variant = variant; self.release = release
+    }
+}
+
+public struct ComponentManifest: Codable, Sendable, Hashable {
+    public var precision: Precision
+    public var files: [FileEntry]
+    public var from: ComponentSource?
+    public init(precision: Precision, files: [FileEntry], from: ComponentSource? = nil) {
+        self.precision = precision; self.files = files; self.from = from
+    }
+}
+
+// MARK: - Manifest
+
+public struct ModelManifest: VersionedDocument, Hashable {
+    public static let schemaIdentifier = "quantum-model/1"
+
+    public var schema: String
+    public var modelId: String
+    public var displayName: String
+    public var variant: Variant
+    public var release: Int
+    public var origin: Origin
+    public var engine: Engine
+    public var quantization: Quantization?
+    public var provenance: Provenance
+    public var license: License
+    public var source: SourcePin?
+    public var requires: Requires
+    public var components: [String: ComponentManifest]
+    public var files: [String: AuxiliaryFile]
+    public var totalBytes: Int64
+
+    public init(schema: String = ModelManifest.schemaIdentifier, modelId: String, displayName: String,
+                variant: Variant, release: Int, origin: Origin, engine: Engine,
+                quantization: Quantization? = nil, provenance: Provenance, license: License,
+                source: SourcePin? = nil, requires: Requires,
+                components: [String: ComponentManifest], files: [String: AuxiliaryFile],
+                totalBytes: Int64) {
+        self.schema = schema; self.modelId = modelId; self.displayName = displayName
+        self.variant = variant; self.release = release; self.origin = origin; self.engine = engine
+        self.quantization = quantization; self.provenance = provenance; self.license = license
+        self.source = source; self.requires = requires; self.components = components
+        self.files = files; self.totalBytes = totalBytes
+    }
+
+    /// Manifest identity (spec §2.3): sha256 of the canonical bytes.
+    public var manifestSha256: String {
+        get throws { try canonicalSHA256 }
+    }
+}
+
+// MARK: - Catalogue
+
+public struct CatalogueLicense: Codable, Sendable, Hashable {
+    public var id: String
+    public var name: String?
+    public var acceptance: Acceptance
+    public var restrictions: [String]?
+    public var label: String?
+    public init(id: String, name: String? = nil, acceptance: Acceptance,
+                restrictions: [String]? = nil, label: String? = nil) {
+        self.id = id; self.name = name; self.acceptance = acceptance
+        self.restrictions = restrictions; self.label = label
+    }
+}
+
+public struct ManifestReference: Codable, Sendable, Hashable {
+    public var repo: String
+    public var revision: String
+    public var path: String
+    public var sha256: String
+    public var bytes: Int64
+    public init(repo: String, revision: String, path: String, sha256: String, bytes: Int64) {
+        self.repo = repo; self.revision = revision; self.path = path
+        self.sha256 = sha256; self.bytes = bytes
+    }
+}
+
+public struct CatalogueVariant: Codable, Sendable, Hashable {
+    public var manifest: ManifestReference?
+    public var totalBytes: Int64?
+    public var estimatedBytes: Int64?
+    public init(manifest: ManifestReference? = nil, totalBytes: Int64? = nil, estimatedBytes: Int64? = nil) {
+        self.manifest = manifest; self.totalBytes = totalBytes; self.estimatedBytes = estimatedBytes
+    }
+}
+
+public struct CatalogueEntry: Codable, Sendable, Hashable {
+    public var modelId: String
+    public var displayName: String
+    public var origin: Origin
+    public var license: CatalogueLicense
+    public var release: Int?
+    public var upstream: SourcePin?
+    /// Keys are `Variant` raw values (kept as strings so the JSON object shape is preserved).
+    public var variants: [String: CatalogueVariant]
+    public init(modelId: String, displayName: String, origin: Origin, license: CatalogueLicense,
+                release: Int? = nil, upstream: SourcePin? = nil, variants: [String: CatalogueVariant]) {
+        self.modelId = modelId; self.displayName = displayName; self.origin = origin
+        self.license = license; self.release = release; self.upstream = upstream
+        self.variants = variants
+    }
+}
+
+public struct Catalogue: VersionedDocument, Hashable {
+    public static let schemaIdentifier = "quantum-catalog/1"
+    public var schema: String
+    public var sequence: Int
+    public var generatedAt: String
+    public var models: [CatalogueEntry]
+    public init(schema: String = Catalogue.schemaIdentifier, sequence: Int, generatedAt: String,
+                models: [CatalogueEntry]) {
+        self.schema = schema; self.sequence = sequence
+        self.generatedAt = generatedAt; self.models = models
+    }
+}
+
+// MARK: - App requirements, store.json, installs.json
+
+public struct AppRequirement: Codable, Sendable, Hashable {
+    public var modelId: String
+    public var minRelease: Int
+    public var defaultVariant: Variant
+    public var optional: Bool
+    public init(modelId: String, minRelease: Int, defaultVariant: Variant, optional: Bool) {
+        self.modelId = modelId; self.minRelease = minRelease
+        self.defaultVariant = defaultVariant; self.optional = optional
+    }
+}
+
+public struct AppRequirements: VersionedDocument, Hashable {
+    public static let schemaIdentifier = "quantum-requirements/1"
+    public var schema: String
+    public var models: [AppRequirement]
+    public init(schema: String = AppRequirements.schemaIdentifier, models: [AppRequirement]) {
+        self.schema = schema; self.models = models
+    }
+}
+
+public struct StoreInfo: VersionedDocument, Hashable {
+    public static let schemaIdentifier = "quantum-store/1"
+    public var schema: String
+    /// Base64 of the security-scoped bookmark of the relocated blob root; absent/null when not relocated.
+    public var blobRootBookmark: String?
+    public var lastCatalogSequence: Int?
+    public var createdAt: String
+    public init(schema: String = StoreInfo.schemaIdentifier, blobRootBookmark: String? = nil,
+                lastCatalogSequence: Int? = nil, createdAt: String) {
+        self.schema = schema; self.blobRootBookmark = blobRootBookmark
+        self.lastCatalogSequence = lastCatalogSequence; self.createdAt = createdAt
+    }
+}
+
+public struct InstallRequirement: Codable, Sendable, Hashable {
+    public var app: String
+    public var modelId: String
+    public var variant: Variant
+    public var minRelease: Int
+    public init(app: String, modelId: String, variant: Variant, minRelease: Int) {
+        self.app = app; self.modelId = modelId; self.variant = variant; self.minRelease = minRelease
+    }
+}
+
+public struct InstalledModel: Codable, Sendable, Hashable {
+    public var modelId: String
+    public var variant: Variant
+    public var release: Int
+    public var manifestSha256: String
+    public var origin: Origin
+    public var licenseAcceptedAt: String?
+    public var installedAt: String
+    public init(modelId: String, variant: Variant, release: Int, manifestSha256: String, origin: Origin,
+                licenseAcceptedAt: String? = nil, installedAt: String) {
+        self.modelId = modelId; self.variant = variant; self.release = release
+        self.manifestSha256 = manifestSha256; self.origin = origin
+        self.licenseAcceptedAt = licenseAcceptedAt; self.installedAt = installedAt
+    }
+}
+
+public struct Installs: VersionedDocument, Hashable {
+    public static let schemaIdentifier = "quantum-installs/1"
+    public var schema: String
+    public var requirements: [InstallRequirement]
+    public var installed: [InstalledModel]
+    public init(schema: String = Installs.schemaIdentifier, requirements: [InstallRequirement],
+                installed: [InstalledModel]) {
+        self.schema = schema; self.requirements = requirements; self.installed = installed
+    }
+}
