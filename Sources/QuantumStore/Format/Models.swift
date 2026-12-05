@@ -340,13 +340,14 @@ public struct InstalledModel: Codable, Sendable, Hashable {
     public var release: Int
     public var manifestSha256: String
     public var origin: Origin
+    public var licenseId: String?
     public var licenseAcceptedAt: String?
     public var installedAt: String
     public init(modelId: String, variant: Variant, release: Int, manifestSha256: String, origin: Origin,
-                licenseAcceptedAt: String? = nil, installedAt: String) {
+                licenseId: String? = nil, licenseAcceptedAt: String? = nil, installedAt: String) {
         self.modelId = modelId; self.variant = variant; self.release = release
         self.manifestSha256 = manifestSha256; self.origin = origin
-        self.licenseAcceptedAt = licenseAcceptedAt; self.installedAt = installedAt
+        self.licenseId = licenseId; self.licenseAcceptedAt = licenseAcceptedAt; self.installedAt = installedAt
     }
 }
 

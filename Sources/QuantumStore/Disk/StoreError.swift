@@ -10,6 +10,20 @@ public enum StoreError: Error, Equatable, Sendable {
     case corrupt(path: String)
     /// A blob digest is not 64 lowercase hex characters.
     case invalidDigest(String)
+    /// The origin cannot be installed through `ModelStore.install` (`local-conversion`).
+    case notInstallable(Origin)
+    /// The user declined the click-through license; nothing was written.
+    case licenseDeclined
+    /// A transport answered with an unexpected HTTP status.
+    case http(Int)
+    /// The catalogue entry has no manifest reference for the requested variant.
+    case noManifest(Variant)
+    /// The fetched manifest disagrees with the catalogue entry (field name and detail).
+    case manifestMismatch(String)
+    /// Fetched manifest bytes are not canonical JSON (spec §2.3).
+    case notCanonical
+    /// A different manifest is already installed for the same (modelId, variant, release).
+    case releaseConflict(modelId: String, variant: Variant, release: Int)
 }
 
 extension StoreError {
