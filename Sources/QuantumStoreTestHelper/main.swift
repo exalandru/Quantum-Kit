@@ -1,0 +1,51 @@
+import Darwin
+import Foundation
+import QuantumStore
+
+// Test-only helper driven by the QuantumStore tests. Not a product.
+//   lock-append <root> <logfile> <tag> <holdMillis>
+//   write-hang  <root>
+
+func fail(_ message: String) -> Never {
+    fputs("QuantumStoreTestHelper: \(message)\n", stderr)
+    exit(2)
+}
+
+func appendLine(_ line: String, to path: String) {
+    let fd = open(path, O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC, 0o644)
+    if fd < 0 { fail("cannot open log \(path)") }
+    let bytes = Array((line + "\n").utf8)
+    if write(fd, bytes, bytes.count) != bytes.count { fail("short write to log") }
+    close(fd)
+}
+
+let args = CommandLine.arguments
+guard args.count >= 2 else { fail("missing command") }
+
+switch args[1] {
+case "lock-append":
+    guard args.count == 6, let hold = UInt32(args[5]) else { fail("usage: lock-append <root> <logfile> <tag> <holdMillis>") }
+    let root = URL(fileURLWithPath: args[2], isDirectory: true)
+    let log = args[3], tag = args[4]
+    let store = ModelStore(layout: StoreLayout(root: root))
+    do {
+        try await store.open()
+        try await store.lock.withExclusiveLock {
+            appendLine("\(tag)-start", to: log)
+            usleep(hold * 1000)
+            appendLine("\(tag)-end", to: log)
+        }
+    } catch { fail("\(error)") }
+case "write-hang":
+    guard args.count == 3 else { fail("usage: write-hang <root>") }
+    let store = ModelStore(layout: StoreLayout(root: URL(fileURLWithPath: args[2], isDirectory: true)))
+    do {
+        try await store.mutateInstalls { installs in
+            installs.requirements.append(
+                InstallRequirement(app: "hang.app", modelId: "hang-model", variant: .q8, minRelease: 1))
+        }
+    } catch { fail("\(error)") }
+    fail("write-hang returned: the hang hook is not enabled")
+default:
+    fail("unknown command \(args[1])")
+}

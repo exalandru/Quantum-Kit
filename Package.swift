@@ -9,9 +9,13 @@ let package = Package(
     ],
     targets: [
         .target(name: "QuantumStore"),
+        .executableTarget(
+            name: "QuantumStoreTestHelper",
+            dependencies: ["QuantumStore"]
+        ),
         .testTarget(
             name: "QuantumStoreTests",
-            dependencies: ["QuantumStore"],
+            dependencies: ["QuantumStore", "QuantumStoreTestHelper"],
             resources: [.copy("Fixtures")]
         ),
     ],
