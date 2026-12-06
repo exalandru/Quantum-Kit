@@ -10,9 +10,29 @@ struct GalleryApp: App {
     }
     var body: some Scene {
         WindowGroup("QuantumUI Gallery") {
-            GalleryView().frame(width: 760, height: 900)
+            GalleryRoot()
         }
         .windowResizability(.contentSize)
+    }
+}
+
+/// Components page, Models sheet page. `QUANTUM_GALLERY_PAGE=models QUANTUM_GALLERY_STATE=<state>` opens a state directly (captures).
+struct GalleryRoot: View {
+    enum Page: String { case components, models }
+    @State private var page: Page = ProcessInfo.processInfo.environment["QUANTUM_GALLERY_PAGE"] == "models" ? .models : .components
+    var body: some View {
+        VStack(spacing: 0) {
+            switch page {
+            case .components: GalleryView().frame(width: 760, height: 900)
+            case .models: ModelsGalleryPage().frame(width: 1440, height: 900)
+            }
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if ProcessInfo.processInfo.environment["QUANTUM_GALLERY_STATE"] == nil {
+                Button(page == .models ? "Components" : "Models sheet") { page = page == .models ? .components : .models }
+                    .buttonStyle(QButtonStyle(kind: .normal)).padding(8)
+            }
+        }
     }
 }
 

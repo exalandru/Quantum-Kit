@@ -195,6 +195,26 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
 // MARK: - Schema handling
 
 @Suite struct SchemaTests {
+    @Test func requirementPresentationFieldsRoundTrip() throws {
+        let golden = try Fixture.data("requirements-presentation.json")
+        let req = try AppRequirements.decode(from: golden)
+        #expect(req.models[0].section == "Needed by every job")
+        #expect(req.models[0].group == "Hone 1.0")
+        #expect(req.models[0].role == "Real-ESRGAN general x4v3 + denoise variant")
+        #expect(req.models[1].group == "Hone 1.0")
+        #expect(req.models[2].section == "SeedVR2")
+        #expect(req.models[2].sectionHint == "install the ones your presets use")
+        #expect(req.models[3].section == nil && req.models[3].group == nil && req.models[3].role == nil)
+        #expect(try req.canonicalData == golden)   // the fixture is canonical; encoding reproduces it byte for byte
+    }
+
+    @Test func requirementWithoutPresentationFieldsKeepsCanonicalJSON() throws {
+        let old = Data("{\"models\":[{\"defaultVariant\":\"q6\",\"minRelease\":3,\"modelId\":\"ltx-2.5\",\"optional\":false}],\"schema\":\"quantum-requirements/1\"}".utf8)
+        let req = try AppRequirements.decode(from: old)
+        #expect(req.models[0].section == nil && req.models[0].sectionHint == nil && req.models[0].group == nil && req.models[0].role == nil)
+        #expect(try req.canonicalData == old)   // nil fields are not written
+    }
+
     @Test func unknownFieldsAreIgnoredAndDropped() throws {
         var tree = try JSONValue(jsonData: Fixture.data("ltx-2.5-q6.json"))
         guard case .object(var o) = tree else { Issue.record("not an object"); return }

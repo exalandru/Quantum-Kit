@@ -299,9 +299,20 @@ public struct AppRequirement: Codable, Sendable, Hashable {
     public var minRelease: Int
     public var defaultVariant: Variant
     public var optional: Bool
-    public init(modelId: String, minRelease: Int, defaultVariant: Variant, optional: Bool) {
+    /// Presentation fields read only by the in-app Models sheet (spec §3.3); absent = nil.
+    /// Heading the row is listed under, e.g. `"SeedVR2"`.
+    public var section: String?
+    /// One line under the section heading.
+    public var sectionHint: String?
+    /// Requirements sharing a `group` are shown as one row with that name (installed when all its models are).
+    public var group: String?
+    /// One line under the row name.
+    public var role: String?
+    public init(modelId: String, minRelease: Int, defaultVariant: Variant, optional: Bool,
+                section: String? = nil, sectionHint: String? = nil, group: String? = nil, role: String? = nil) {
         self.modelId = modelId; self.minRelease = minRelease
         self.defaultVariant = defaultVariant; self.optional = optional
+        self.section = section; self.sectionHint = sectionHint; self.group = group; self.role = role
     }
 }
 

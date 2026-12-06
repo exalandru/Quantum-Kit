@@ -1,0 +1,504 @@
+import Foundation
+import Observation
+import QuantumStore
+import QuantumUI
+import SwiftUI
+
+/// The model controller every suite app uses. It joins the app's bundled `quantum-requirements.json` with the shared store
+/// (`installs.json`, the cached catalogue) and exposes what the Models sheet shows and does: rows grouped per spec §3.3,
+/// per-row state, catalogue reachability, free space, install / switch / cancel / remove, the click-through license step,
+/// the Hugging Face sign-in hook, and `acquire` (model files under store leases for a job).
+@MainActor @Observable
+public final class AppModels {
+    public let app: SuiteApp
+    /// The key this app's requirements are recorded under in `installs.json` (`com.exalandru.<id>`, as the Portal writes them).
+    public let requirementKey: String
+    public let requirements: AppRequirements
+    public let store: ModelStore
+    public let transport: any BlobTransport
+    public let catalogueClient: CatalogueClient
+    public let hfCache: HFTokenCache
+
+    @ObservationIgnored private let recommend: @Sendable (CatalogueEntry) -> Variant?
+    @ObservationIgnored private let freeSpace: @Sendable (URL) -> Int64
+    @ObservationIgnored private let jobsUsing: @MainActor ([String]) -> Int
+    @ObservationIgnored private let hfTokens: HFTokenStore?
+    @ObservationIgnored private let hfGate: @Sendable (CatalogueEntry) -> Bool
+    @ObservationIgnored private let family: (@MainActor (ModelRow) -> Color)?
+    @ObservationIgnored private var installTask: Task<Void, Never>?
+    /// Rows whose variant the user picked: a reload keeps their choice, the others follow installed → recommended → default.
+    @ObservationIgnored private var chosenByUser: Set<String> = []
+
+    // Store state as of the last `reload()`.
+    @ObservationIgnored private var installs = Installs(requirements: [], installed: [])
+    @ObservationIgnored private var blobs: [InstalledBlobs] = []
+    public private(set) var catalogue: Catalogue?
+
+    public private(set) var sections: [ModelSection] = []
+    public var rows: [ModelRow] { sections.flatMap(\.rows) }
+    /// The variant chosen per row (segmented control).
+    public var selection: [String: Variant] = [:]
+    public private(set) var activities: [String: RowActivity] = [:]
+    public private(set) var reachability: CatalogueReachability = .unknown
+    public private(set) var catalogueError: String?
+    public private(set) var volumeName = "disk"
+    public private(set) var freeBytes: Int64 = 0
+    public private(set) var usedBytes: Int64 = 0
+    public private(set) var hfSignedIn = false
+    public var focus: ModelsFocus?
+    public private(set) var licenseRequest: LicenseRequest?
+    public private(set) var removalPrompt: RemovalPrompt?
+    /// Gallery / previews only.
+    public var preview: PreviewOverrides?
+
+    public var storePath: String { preview?.storePath ?? store.layout.root.path }
+    public var effectiveVolumeName: String { preview?.volumeName ?? volumeName }
+    public var isInstalling: Bool { installTask != nil }
+    /// Get / Switch are available only while the catalogue is not known to be unreachable.
+    public var canDownload: Bool { reachability != .offline }
+    public var effectiveUsedBytes: Int64 { preview?.usedBytes ?? usedBytes }
+    public var effectiveFreeBytes: Int64 { preview?.freeBytes ?? freeBytes }
+
+    public init(
+        app: SuiteApp,
+        requirementKey: String? = nil,
+        requirements: AppRequirements,
+        store: ModelStore,
+        transport: any BlobTransport,
+        catalogueClient: CatalogueClient = CatalogueClient(),
+        recommend: @escaping @Sendable (CatalogueEntry) -> Variant? = { _ in nil },
+        freeSpace: @escaping @Sendable (URL) -> Int64 = { VolumeInfo.read(at: AppModels.existingAncestor($0)).freeBytes ?? 0 },
+        jobsUsing: @escaping @MainActor ([String]) -> Int = { _ in 0 },
+        hfGate: @escaping @Sendable (CatalogueEntry) -> Bool = { _ in false },
+        hfCache: HFTokenCache = HFTokenCache(),
+        hfTokens: HFTokenStore? = nil,
+        familyColor: (@MainActor (ModelRow) -> Color)? = nil
+    ) {
+        self.app = app
+        self.requirementKey = requirementKey ?? app.bundleId
+        self.requirements = requirements
+        self.store = store; self.transport = transport; self.catalogueClient = catalogueClient
+        self.recommend = recommend; self.freeSpace = freeSpace; self.jobsUsing = jobsUsing
+        self.hfCache = hfCache; self.hfTokens = hfTokens; self.hfGate = hfGate; self.family = familyColor
+        if let hfTokens, hfCache.token == nil { hfCache.token = hfTokens.read() }
+        hfSignedIn = hfCache.token != nil
+        rebuild()
+    }
+
+    public nonisolated static func existingAncestor(_ u: URL) -> URL {
+        var c = u
+        while !FileManager.default.fileExists(atPath: c.path), c.pathComponents.count > 1 { c.deleteLastPathComponent() }
+        return c
+    }
+
+    /// Colour of the row's thin bar (model family). Default: muted for always-needed rows, the app's colour otherwise.
+    public func familyColor(_ row: ModelRow) -> Color {
+        family?(row) ?? (row.isRequired ? Theme.muted : app.color)
+    }
+
+    // MARK: - Loading
+
+    /// Opens the store, reads the cached catalogue and state, then tries to refresh the catalogue.
+    public func start() async {
+        try? await store.open()
+        await reload()
+        await refreshCatalogue()
+    }
+
+    /// Re-reads `installs.json`, the cached catalogue, the installed manifests and free space.
+    public func reload() async {
+        installs = (try? await store.installs()) ?? Installs(requirements: [], installed: [])
+        catalogue = (try? await catalogueClient.cached(store: store)) ?? catalogue
+        blobs = InstalledBlobs.load(layout: store.layout, installs: installs)
+        freeBytes = freeSpace(store.layout.root)
+        volumeName = VolumeInfo.read(at: Self.existingAncestor(store.layout.root)).name ?? "disk"
+        rebuild()
+    }
+
+    /// Fetches the catalogue (rollback-protected by the store). On failure the cached catalogue stays and Get is disabled.
+    public func refreshCatalogue() async {
+        do {
+            catalogue = try await catalogueClient.refresh(store: store, transport: transport)
+            reachability = .online; catalogueError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            reachability = .offline; catalogueError = Self.describe(error)
+        }
+        await reload()
+    }
+
+    // MARK: - Rows
+
+    private static let variantOrder: [Variant] = [.q8, .q6, .q4, .native]
+
+    private func entry(_ modelId: String) -> CatalogueEntry? { catalogue?.models.first { $0.modelId == modelId } }
+
+    private func rebuild() {
+        var order: [String] = []
+        var rowOrder: [String] = []
+        var rowReqs: [String: [AppRequirement]] = [:]
+        for r in requirements.models {
+            let id = r.group ?? r.modelId
+            if rowReqs[id] == nil { rowOrder.append(id) }
+            rowReqs[id, default: []].append(r)
+        }
+        var built: [ModelRow] = []
+        for id in rowOrder {
+            let reqs = rowReqs[id]!
+            let entries = reqs.compactMap { entry($0.modelId) }
+            let complete = entries.count == reqs.count
+            var variants: [Variant] = []
+            var sizes: [Variant: Int64] = [:]
+            if complete, !entries.isEmpty {
+                variants = Self.variantOrder.filter { v in entries.allSatisfy { $0.variants[v.rawValue] != nil } }
+                for v in variants {
+                    let parts = entries.compactMap { $0.variants[v.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } }
+                    if parts.count == entries.count { sizes[v] = parts.reduce(0, +) }
+                }
+            }
+            let installedVariant = Self.variantOrder.first { v in reqs.allSatisfy { isInstalledForApp($0.modelId, v, minRelease: $0.minRelease) } }
+            let others = otherApps(modelIds: reqs.map(\.modelId))
+            var names: [String] = []
+            for e in entries { let n = e.license.name ?? e.license.id; if !names.contains(n) { names.append(n) } }
+            let title = reqs.count > 1 ? (reqs[0].group ?? reqs[0].modelId) : (entries.first?.displayName ?? reqs[0].group ?? reqs[0].modelId)
+            let required = reqs.contains { !$0.optional }
+            let rec = entries.first.flatMap { recommend($0) }.flatMap { variants.contains($0) ? $0 : nil }
+            let section = reqs.compactMap(\.section).first ?? (required ? "Required models" : "Optional models")
+            built.append(ModelRow(
+                id: id, title: title, role: reqs.compactMap(\.role).first, section: section,
+                sectionHint: reqs.compactMap(\.sectionHint).first, modelIds: reqs.map(\.modelId), isRequired: required,
+                licenseNames: names, variants: variants, isFixed: variants == [.native], sizes: sizes,
+                installedVariant: installedVariant, alsoUsedBy: others, recommended: rec, inCatalogue: complete))
+            // Selection: keep a valid choice, else installed → recommended → default → first offered.
+            let offered = variants.isEmpty ? [reqs[0].defaultVariant] : variants
+            if !chosenByUser.contains(id) || selection[id] == nil || !offered.contains(selection[id]!) {
+                selection[id] = installedVariant ?? rec ?? (offered.contains(reqs[0].defaultVariant) ? reqs[0].defaultVariant : offered[0])
+            }
+        }
+        for r in built where !order.contains(r.section) { order.append(r.section) }
+        sections = order.map { s in
+            let rs = built.filter { $0.section == s }
+            return ModelSection(title: s, hint: rs.compactMap(\.sectionHint).first, rows: rs)
+        }
+        usedBytes = computeUsedBytes()
+        if let f = focus { applyFocus(f) }
+    }
+
+    private func isInstalledForApp(_ modelId: String, _ v: Variant, minRelease: Int) -> Bool {
+        guard installs.requirements.contains(where: { $0.app == requirementKey && $0.modelId == modelId && $0.variant == v }) else { return false }
+        return installs.installed.contains { $0.modelId == modelId && $0.variant == v && $0.release >= minRelease }
+    }
+
+    private func isOwnKey(_ key: String) -> Bool { key == requirementKey || SuiteApp.lookup(key)?.id == app.id }
+
+    private func otherApps(modelIds: [String]) -> [SuiteApp] {
+        var out: [SuiteApp] = []
+        for r in installs.requirements where modelIds.contains(r.modelId) && !isOwnKey(r.app) {
+            if let a = SuiteApp.lookup(r.app), !out.contains(a) { out.append(a) }
+        }
+        return out
+    }
+
+    private func computeUsedBytes() -> Int64 {
+        var distinct: [String: Int64] = [:]
+        for r in installs.requirements where r.app == requirementKey {
+            guard let e = installs.installed.filter({ $0.modelId == r.modelId && $0.variant == r.variant && $0.release >= r.minRelease })
+                .max(by: { $0.release < $1.release }) else { continue }
+            if let b = blobs.first(where: { $0.modelId == e.modelId && $0.variant == e.variant && $0.release == e.release }) {
+                distinct.merge(b.blobs) { a, _ in a }
+            }
+        }
+        return distinct.values.reduce(0, +)
+    }
+
+    public func row(_ id: String) -> ModelRow? { rows.first { $0.id == id } }
+
+    public func select(_ rowId: String, _ variant: Variant) {
+        guard let r = row(rowId), r.variants.contains(variant) else { return }
+        selection[rowId] = variant
+        chosenByUser.insert(rowId)
+    }
+
+    /// Sheet opened from a stage or job that misses a model: the row is focused, its recommended variant preselected.
+    public func applyFocus(_ f: ModelsFocus) {
+        focus = f
+        guard let r = rows.first(where: { $0.id == f.target || $0.modelIds.contains(f.target) }) else { return }
+        if r.installedVariant == nil, !chosenByUser.contains(r.id), let rec = r.recommended { selection[r.id] = rec }
+    }
+
+    public var focusedRowId: String? {
+        focus.flatMap { f in rows.first { $0.id == f.target || $0.modelIds.contains(f.target) }?.id }
+    }
+
+    /// What the primary button of a row does for the chosen variant.
+    public enum RowAction: Equatable, Sendable { case get, switchTo(Variant), installed }
+    public func action(for row: ModelRow) -> RowAction {
+        let v = selection[row.id] ?? row.variants.first ?? .native
+        guard let inst = row.installedVariant else { return .get }
+        return inst == v ? .installed : .switchTo(v)
+    }
+
+    // MARK: - Install / switch / cancel
+
+    private func missingBytes(_ row: ModelRow, _ v: Variant) -> Int64 {
+        row.modelIds.reduce(0) { sum, id in
+            let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
+            if installs.installed.contains(where: { $0.modelId == id && $0.variant == v && $0.release >= minRel }) { return sum }
+            return sum + (entry(id)?.variants[v.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
+        }
+    }
+
+    private func licenseNeedingAcceptance(_ row: ModelRow) -> CatalogueEntry? {
+        row.modelIds.compactMap(entry).first { e in
+            e.license.acceptance == .clickThrough
+                && !installs.installed.contains { $0.modelId == e.modelId && $0.licenseId == e.license.id && $0.licenseAcceptedAt != nil }
+        }
+    }
+
+    /// Get / Switch for the chosen variant of a row. Checks space, then the license step, then downloads.
+    public func get(_ rowId: String) {
+        guard let row = row(rowId), installTask == nil, canDownload, row.inCatalogue else {
+            if let row = self.row(rowId), !row.inCatalogue { activities[rowId] = .issue(.notInCatalogue) }
+            return
+        }
+        let v = selection[rowId] ?? row.variants.first ?? .native
+        if case .installed = action(for: row) { return }
+        let needed = missingBytes(row, v)
+        let free = effectiveFreeBytes
+        if needed > free {
+            activities[rowId] = .issue(.notEnoughSpace(needed: needed, free: free, volume: effectiveVolumeName))
+            return
+        }
+        activities[rowId] = nil
+        if let e = licenseNeedingAcceptance(row) {
+            prepareLicense(row: row, entry: e, variant: v)
+            return
+        }
+        startInstall(row, v, accepted: false)
+    }
+
+    private func prepareLicense(row: ModelRow, entry e: CatalogueEntry, variant v: Variant) {
+        let transport = self.transport
+        Task { [weak self] in
+            let text = await Self.loadLicenseText(entry: e, variant: v, transport: transport)
+            guard let self else { return }
+            let content = Self.acceptanceContent(entry: e, variant: v)
+            self.licenseRequest = LicenseRequest(rowId: row.id, modelId: e.modelId, content: content, text: text,
+                                                 needsHFSignIn: self.hfGate(e), hfSignedIn: self.hfSignedIn)
+        }
+    }
+
+    nonisolated static func acceptanceContent(entry e: CatalogueEntry, variant v: Variant) -> LicenseSheetContent {
+        var c = LicenseSheetContent(entry: e, variant: v)
+        c.reviewOnly = false
+        c.title = "Get \(e.displayName)"
+        c.checkboxText = "I have read the \(c.licenseName) and will use this model only as it allows."
+        c.acceptTitle = "Accept & Get"
+        return c
+    }
+
+    /// The license file of the model's manifest (spec §2.2 `files`), nil when it cannot be read.
+    nonisolated static func loadLicenseText(entry e: CatalogueEntry, variant v: Variant, transport: any BlobTransport) async -> String? {
+        guard let ref = e.variants[v.rawValue]?.manifest ?? e.variants.values.compactMap(\.manifest).first,
+              let mURL = try? HuggingFaceURL.resolve(repo: ref.repo, revision: ref.revision, path: ref.path),
+              let mBytes = try? await fetchBounded(mURL, limit: ref.bytes, transport: transport),
+              CanonicalJSON.sha256Hex(mBytes) == ref.sha256,
+              let manifest = try? ModelManifest.decode(from: mBytes),
+              let file = manifest.license.file, let aux = manifest.files[file], let remote = aux.remote, let src = manifest.source,
+              let url = try? HuggingFaceURL.resolve(repo: src.repo, revision: src.revision, path: remote),
+              let data = try? await fetchBounded(url, limit: min(aux.bytes, 512 * 1024), transport: transport),
+              CanonicalJSON.sha256Hex(data) == aux.sha256 || Int64(data.count) < aux.bytes
+        else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private nonisolated static func fetchBounded(_ url: URL, limit: Int64, transport: any BlobTransport) async throws -> Data {
+        let r = try await transport.fetch(url, from: 0)
+        var d = Data()
+        for try await chunk in r.body {
+            d.append(chunk)
+            if Int64(d.count) >= limit { break }
+        }
+        return d
+    }
+
+    /// "Accept & Get": records the acceptance with the install (once per license id) and downloads.
+    public func acceptLicense() {
+        guard let req = licenseRequest, let row = row(req.rowId) else { return }
+        licenseRequest = nil
+        startInstall(row, selection[row.id] ?? row.variants.first ?? .native, accepted: true)
+    }
+
+    /// "Back": nothing was written.
+    public func declineLicense() { licenseRequest = nil }
+
+    private func startInstall(_ row: ModelRow, _ v: Variant, accepted: Bool) {
+        let total = missingBytes(row, v)
+        activities[row.id] = .downloading(DownloadProgress(variant: v, doneBytes: 0, totalBytes: total, bytesPerSecond: 0))
+        let switching = row.installedVariant.flatMap { $0 != v ? $0 : nil }
+        installTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runInstall(row, v, accepted: accepted, replacing: switching, total: total)
+        }
+    }
+
+    private final class Progress: @unchecked Sendable {
+        private let lock = NSLock()
+        private var finished: Int64 = 0
+        let started = Date()
+        func finish(_ bytes: Int64) { lock.withLock { finished += bytes } }
+        var base: Int64 { lock.withLock { finished } }
+    }
+
+    private func runInstall(_ row: ModelRow, _ v: Variant, accepted: Bool, replacing old: Variant?, total: Int64) async {
+        let store = store, transport = transport
+        let key = requirementKey
+        let tracker = Progress()
+        do {
+            for id in row.modelIds {
+                try Task.checkCancellation()
+                guard let e = entry(id), e.variants[v.rawValue] != nil else { throw StoreError.noManifest(v) }
+                let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
+                let base = tracker.base
+                _ = try await store.install(entry: e, variant: v, app: key, minRelease: minRel, transport: transport,
+                                            acceptLicense: { _ in accepted }) { [weak self] p in
+                    let done = min(total, base + p.bytesDone)
+                    let dt = Date().timeIntervalSince(tracker.started)
+                    Task { @MainActor in self?.report(row.id, v, done: done, total: total, rate: dt > 0.2 ? Double(done) / dt : 0) }
+                }
+                tracker.finish(e.variants[v.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
+            }
+            if let old {
+                for id in row.modelIds { try await store.removeRequirement(app: key, modelId: id, variant: old) }
+                _ = try await store.collectGarbage()
+            }
+            activities[row.id] = nil
+        } catch is CancellationError {
+            activities[row.id] = nil
+        } catch StoreError.licenseDeclined {
+            activities[row.id] = nil
+        } catch StoreError.http(let code) where code == 401 || code == 403 {
+            activities[row.id] = nil
+            if let e = entry(row.modelIds[0]) {
+                let content = Self.acceptanceContent(entry: e, variant: v)
+                licenseRequest = LicenseRequest(rowId: row.id, modelId: e.modelId, content: content, text: nil,
+                                                needsHFSignIn: true, hfSignedIn: hfSignedIn)
+            }
+        } catch {
+            activities[row.id] = .issue(.failed(Self.describe(error)))
+        }
+        installTask = nil
+        await reload()
+    }
+
+    private func report(_ rowId: String, _ v: Variant, done: Int64, total: Int64, rate: Double) {
+        guard case .downloading(var p)? = activities[rowId] else { return }
+        p.doneBytes = max(p.doneBytes, done); p.bytesPerSecond = rate; p.verifying = p.doneBytes >= total && total > 0
+        activities[rowId] = .downloading(p)
+    }
+
+    /// Stops the transfer. The store keeps the partial blob; Get resumes there.
+    public func cancel() { installTask?.cancel() }
+
+    /// Waits for the running install (tests, shutdown).
+    public func waitForInstall() async { await installTask?.value }
+
+    public func dismissIssue(_ rowId: String) { activities[rowId] = nil }
+
+    // MARK: - Hugging Face sign-in
+
+    /// Saves the token (Keychain when this controller has a token store) and uses it for the next downloads.
+    public func saveHFToken(_ token: String) {
+        let t = token.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let hfTokens { try? hfTokens.save(t) }
+        hfCache.token = t.isEmpty ? nil : t
+        hfSignedIn = hfCache.token != nil
+        if var r = licenseRequest { r.hfSignedIn = hfSignedIn; licenseRequest = r }
+    }
+
+    /// The transport for the app: `URLSession`, with the cached Hugging Face token sent to huggingface.co only.
+    public static func liveTransport(cache: HFTokenCache) -> URLSessionTransport {
+        URLSessionTransport(bearerToken: { cache.token })
+    }
+
+    // MARK: - Remove
+
+    /// Builds the confirmation for removing this app's requirement of the row's installed variant.
+    public func requestRemoval(_ rowId: String) {
+        guard let row = row(rowId), row.canRemove, let v = row.installedVariant else { return }
+        if let p = preview?.removal, p.rowId == rowId { removalPrompt = p; return }
+        let holders = installs.requirements.filter { row.modelIds.contains($0.modelId) && $0.variant == v && !isOwnKey($0.app) }
+        var users: [SuiteApp] = []
+        for h in holders {
+            let a = SuiteApp.lookup(h.app) ?? SuiteApp(id: h.app, name: h.app)
+            if !users.contains(a) { users.append(a) }
+        }
+        let keys = Set(row.modelIds.map { ModelKey(modelId: $0, variant: v) })
+        var freed: Int64 = 0, kept: Int64 = 0
+        if holders.isEmpty {
+            freed = StorageMath.bytesFreed(removing: keys, installed: blobs)
+            var all: [String: Int64] = [:]
+            for b in blobs where keys.contains(b.key) { all.merge(b.blobs) { a, _ in a } }
+            kept = all.values.reduce(0, +) - freed
+        }
+        removalPrompt = RemovalPrompt(rowId: rowId, title: row.title, variant: v, stillUsedBy: users, bytesFreed: freed,
+                                      keptSharedBytes: kept, queuedJobs: jobsUsing(row.modelIds),
+                                      downloadBytes: row.sizes[v] ?? 0)
+    }
+
+    public func cancelRemoval() { removalPrompt = nil }
+
+    /// Removes this app's requirement, then collects garbage: blobs nothing else (another app, a live lease) needs are deleted.
+    @discardableResult
+    public func confirmRemoval() async throws -> RemovalResult? {
+        guard let prompt = removalPrompt, let row = row(prompt.rowId) else { return nil }
+        removalPrompt = nil
+        if preview != nil { return nil }
+        let stillUsed = prompt.stillUsedBy
+        for id in row.modelIds { try await store.removeRequirement(app: requirementKey, modelId: id, variant: prompt.variant) }
+        let report = try await store.collectGarbage()
+        await reload()
+        return RemovalResult(freedBytes: report.removedBlobBytes, stillUsedBy: stillUsed)
+    }
+
+    // MARK: - Acquire
+
+    /// Resolves the models at `variant` under store leases, all or nothing. The caller keeps the lease for the whole job step
+    /// and calls `release()` when the step ends, is cancelled or fails.
+    public func acquire(modelIds: [String], variant: Variant) async throws -> ModelLease {
+        let lease = ModelLease(store: store)
+        do {
+            for id in modelIds {
+                do {
+                    lease.add(ModelKey(modelId: id, variant: variant),
+                              try await store.resolve(modelId: id, variant: variant, app: requirementKey))
+                } catch let e as StoreError {
+                    switch e {
+                    case .notRequired, .notInstalled:
+                        throw ModelAcquireError.notInstalled(entry(id)?.displayName ?? id)
+                    default: throw e
+                    }
+                }
+            }
+        } catch {
+            await lease.release()
+            throw error
+        }
+        return lease
+    }
+
+    // MARK: - Messages
+
+    nonisolated static func describe(_ error: Error) -> String {
+        switch error {
+        case StoreError.http(let c): return "The server answered \(c)."
+        case StoreError.storeOffline(let v): return "The store volume \(v) is not reachable."
+        case StoreError.integrity(let m): return "A downloaded file did not match its checksum (\(m)). Get downloads it again."
+        case StoreError.catalogueRollback: return "The catalogue is older than the one already accepted."
+        case StoreError.catalogueConflict, StoreError.notCanonical: return "The catalogue could not be verified."
+        case let e as LocalizedError: return e.errorDescription ?? String(describing: e)
+        default: return (error as NSError).domain == NSURLErrorDomain ? "No connection to the model catalogue." : String(describing: error)
+        }
+    }
+}

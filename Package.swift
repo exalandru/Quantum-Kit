@@ -7,6 +7,7 @@ let package = Package(
     products: [
         .library(name: "QuantumStore", targets: ["QuantumStore"]),
         .library(name: "QuantumUI", targets: ["QuantumUI"]),
+        .library(name: "QuantumModels", targets: ["QuantumModels"]),
     ],
     targets: [
         .target(name: "QuantumStore"),
@@ -14,18 +15,27 @@ let package = Package(
             name: "QuantumUI",
             resources: [.copy("Resources/tokens.css")]
         ),
+        .target(
+            name: "QuantumModels",
+            dependencies: ["QuantumStore", "QuantumUI"],
+            resources: [.copy("Resources/img")]
+        ),
         .executableTarget(
             name: "QuantumStoreTestHelper",
             dependencies: ["QuantumStore"]
         ),
         .executableTarget(
             name: "QuantumUIGallery",
-            dependencies: ["QuantumUI"]
+            dependencies: ["QuantumUI", "QuantumModels", "QuantumStore"]
         ),
         .testTarget(
             name: "QuantumStoreTests",
             dependencies: ["QuantumStore", "QuantumStoreTestHelper"],
             resources: [.copy("Fixtures")]
+        ),
+        .testTarget(
+            name: "QuantumModelsTests",
+            dependencies: ["QuantumModels", "QuantumStore"]
         ),
         .testTarget(
             name: "QuantumUITests",
