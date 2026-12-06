@@ -1,0 +1,52 @@
+/* Mirrors Theme.swift (QuantumUI). Parity is enforced by TokensParityTests. */
+:root {
+  --bg: #0d1117;
+  --panel: #151b24;
+  --raised: #1c242f;
+  --sunken: #10151c;
+  --line: #232c3a;
+  --line-soft: #1a212b;
+  --fieldset: #1b2330;
+  --text: #e8edf5;
+  --muted: #93a1b5;
+  --faint: #5f6d80;
+  --accent: #5eb8ff;
+  --accent-line: #1d6fb8;
+  --live: #4ade80;
+  --warn: #fbbf24;
+  --down: #f87171;
+  --live-tint: rgba(74, 222, 128, 0.15);
+  --warn-tint: rgba(250, 204, 21, 0.15);
+  --down-tint: rgba(248, 113, 113, 0.15);
+  --accent-tint: rgba(94, 184, 255, 0.16);
+  --overlay-dark: rgba(13, 17, 23, 0.72);
+  --shade: rgba(13, 17, 23, 0.45);
+  --sheet-backdrop: rgba(5, 7, 10, 0.55);
+  --sheet-backdrop-blur: 3px;
+  --mask: rgba(5, 7, 10, 0.68);
+  --on-accent: #06121f;
+  --window: #05070a;
+  --window-border: #2a3342;
+
+  --s1: 6px;
+  --s2: 10px;
+  --s3: 16px;
+  --s4: 24px;
+  --s5: 36px;
+  --r: 8px;
+  --r-lg: 12px;
+  --r-xl: 18px;
+  --r-overlay: 7px;
+  --r-drop: 24px;
+  --r-seg: 6px;
+  --r-pill: 999px;
+
+  --h-l: 32px;
+  --h-s: 28px;
+  --h-tag: 22px;
+  --icon-l: 16px;
+  --icon-s: 14px;
+  --progress-h: 6px;
+  --dot: 7px;
+  --spinner: 11px;
+}
