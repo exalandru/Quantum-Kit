@@ -9,7 +9,7 @@ Shared Swift package of the Quantum suite.
   Zero external dependencies (Foundation, CryptoKit).
 
 The normative format is specified in
-`$QUANTUM_DEV_DATA/Projects/Quantum Portal/docs/specs/model-store-format.md` (Quantum Portal repo,
+`$QUANTUM_DEV_DATA/Projects/Quantum-Suite/Quantum Portal/docs/specs/model-store-format.md` (Quantum Portal repo,
 `docs/specs/model-store-format.md`).
 
 ## Tests
