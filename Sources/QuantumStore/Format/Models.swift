@@ -265,12 +265,16 @@ public struct CatalogueEntry: Codable, Sendable, Hashable {
     public var license: CatalogueLicense
     public var release: Int?
     public var upstream: SourcePin?
+    /// Model type (spec §3.1); absent in older catalogues. Unknown values are kept as written.
+    public var category: String?
     /// Keys are `Variant` raw values (kept as strings so the JSON object shape is preserved).
     public var variants: [String: CatalogueVariant]
     public init(modelId: String, displayName: String, origin: Origin, license: CatalogueLicense,
-                release: Int? = nil, upstream: SourcePin? = nil, variants: [String: CatalogueVariant]) {
+                release: Int? = nil, upstream: SourcePin? = nil, category: String? = nil,
+                variants: [String: CatalogueVariant]) {
         self.modelId = modelId; self.displayName = displayName; self.origin = origin
         self.license = license; self.release = release; self.upstream = upstream
+        self.category = category
         self.variants = variants
     }
 }

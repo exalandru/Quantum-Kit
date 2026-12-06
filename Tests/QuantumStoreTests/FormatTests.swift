@@ -128,6 +128,20 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
         try c.validate()
     }
 
+    @Test func catalogueEntryCategoryRoundTrips() throws {
+        var c = try Fixture.catalogue()
+        #expect(c.models.allSatisfy { $0.category == nil })
+        let before = try c.canonicalData
+        #expect(!String(decoding: before, as: UTF8.self).contains("\"category\""))
+        c.models[0].category = "text-encoder"
+        let bytes = try c.canonicalData
+        #expect(String(decoding: bytes, as: UTF8.self).contains("\"category\":\"text-encoder\""))
+        let back = try Catalogue.decode(from: bytes)
+        #expect(back.models[0].category == "text-encoder")
+        #expect(back == c)
+        #expect(try back.canonicalData == bytes)
+    }
+
     @Test func twinsHaveNoTrailingNewlineAndNoSpacing() throws {
         for v in Self.vectors {
             let d = try Fixture.data("\(v.name).canonical.json")
