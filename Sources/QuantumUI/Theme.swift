@@ -39,6 +39,28 @@ public enum Theme {
     public static let window = Color(hex: 0x05070a)
     public static let windowBorder = Color(hex: 0x2a3342)
 
+    // Per-app colours of the suite (storage bar, legend). Mirrored by `--c-*` in tokens.css.
+    public static let suiteQIS = Color(hex: 0x5eb8ff)
+    public static let suiteQVU = Color(hex: 0xa78bfa)
+    public static let suiteQIU = Color(hex: 0x2dd4bf)
+    public static let suiteQFM = Color(hex: 0xf472b6)
+    public static let suiteQMC = Color(hex: 0xfbbf24)
+    public static let suiteQME = Color(hex: 0x93a1b5)
+    public static let suiteShared = Color(hex: 0x4ade80)
+    /// Colour of an app (`qis`, `qvu`, …) or of `shared`; `Theme.faint` for an unknown id.
+    public static func suite(_ id: String) -> Color {
+        switch id {
+        case "qis": return suiteQIS
+        case "qvu": return suiteQVU
+        case "qiu": return suiteQIU
+        case "qfm": return suiteQFM
+        case "qmc": return suiteQMC
+        case "qme": return suiteQME
+        case "shared": return suiteShared
+        default: return faint
+        }
+    }
+
     // Spacing and radii.
     public static let s1: CGFloat = 6, s2: CGFloat = 10, s3: CGFloat = 16, s4: CGFloat = 24, s5: CGFloat = 36
     public static let radius: CGFloat = 8, radiusLg: CGFloat = 12, radiusXl: CGFloat = 18

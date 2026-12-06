@@ -16,6 +16,9 @@ struct TokensParityTests {
         "accent-tint": Theme.accentTint, "overlay-dark": Theme.overlayDark, "shade": Theme.shade,
         "sheet-backdrop": Theme.sheetBackdrop, "mask": Theme.mask, "on-accent": Theme.onAccent,
         "window": Theme.window, "window-border": Theme.windowBorder,
+        "c-qis": Theme.suite("qis"), "c-qvu": Theme.suite("qvu"), "c-qiu": Theme.suite("qiu"),
+        "c-qfm": Theme.suite("qfm"), "c-qmc": Theme.suite("qmc"), "c-qme": Theme.suite("qme"),
+        "c-shared": Theme.suite("shared"),
     ]
     static let sizes: [String: CGFloat] = [
         "s1": Theme.s1, "s2": Theme.s2, "s3": Theme.s3, "s4": Theme.s4, "s5": Theme.s5,
@@ -87,5 +90,10 @@ struct TokensParityTests {
             let n = try #require(Double(raw.dropLast(2)), "unparsable --\(name): \(raw)")
             #expect(n == Double(value), "--\(name) css \(n) != Theme \(value)")
         }
+    }
+
+    @Test func unknownSuiteIdFallsBackToFaint() throws {
+        let a = try Self.rgba(Theme.suite("nope")), b = try Self.rgba(Theme.faint)
+        #expect(a.r == b.r && a.g == b.g && a.b == b.b)
     }
 }
