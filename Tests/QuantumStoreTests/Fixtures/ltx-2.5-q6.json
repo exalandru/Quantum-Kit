@@ -49,7 +49,7 @@
     "contentFilter": "none"
   },
   "source": {
-    "repo": "exalandru/LTX-2.5-Quantum-MLX",
+    "repo": "quantum-suite/LTX-2.5-Quantum-MLX",
     "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921"
   },
   "requires": {

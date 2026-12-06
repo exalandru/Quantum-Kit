@@ -100,9 +100,9 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
 
 @Suite struct GoldenFixtureTests {
     static let vectors: [(name: String, sha: String)] = [
-        ("ltx-2.5-q6", "393cae77bef8cb141f20f7ca44122b190eb2a942c16a3ad9876fd387ae5cf69d"),
+        ("ltx-2.5-q6", "d0f6ee605ecd3df0b3413b7761fc518b070ab33f614164df56d099bb03782c6a"),
         ("minimax-h3-q8-local", "230ef9e4f1c48edcf82d1c7e2d07572d2a142fb1cc55614ad69a57b265fdbf27"),
-        ("catalog", "1022e426a817ca32232049cc7d862b342e5240254e19c3bebdba1bf81c8817cb"),
+        ("catalog", "52c06fb762c0f6d7859084eeeec8fadec0e65e846ee4b191d2d5afe496f8f415"),
     ]
 
     @Test func manifestsRoundTripToCanonicalTwin() throws {

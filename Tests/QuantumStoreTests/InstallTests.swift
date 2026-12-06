@@ -94,7 +94,7 @@ final class Counter: @unchecked Sendable {
 
 // MARK: - Model builder
 
-let testRepo = "exalandru/Fake-Quantum-MLX"
+let testRepo = "quantum-suite/Fake-Quantum-MLX"
 let testRevision = String(repeating: "a", count: 40)
 
 func fileURL(_ remote: String) -> String { "https://huggingface.co/\(testRepo)/resolve/\(testRevision)/\(remote)" }

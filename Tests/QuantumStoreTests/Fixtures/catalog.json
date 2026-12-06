@@ -17,7 +17,7 @@
       "variants": {
         "q8": {
           "manifest": {
-            "repo": "exalandru/LTX-2.5-Quantum-MLX",
+            "repo": "quantum-suite/LTX-2.5-Quantum-MLX",
             "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921",
             "path": "q8/quantum-model.json",
             "sha256": "ed9603e43e6db0032b80832b974e19d390560556d3b30af3c0ca08dbea73ab17",
@@ -27,7 +27,7 @@
         },
         "q6": {
           "manifest": {
-            "repo": "exalandru/LTX-2.5-Quantum-MLX",
+            "repo": "quantum-suite/LTX-2.5-Quantum-MLX",
             "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921",
             "path": "q6/quantum-model.json",
             "sha256": "9f1213d28595fae53e5a8110446de60017de0e85cf167d0ed6cd275fa1523f28",
@@ -37,7 +37,7 @@
         },
         "q4": {
           "manifest": {
-            "repo": "exalandru/LTX-2.5-Quantum-MLX",
+            "repo": "quantum-suite/LTX-2.5-Quantum-MLX",
             "revision": "b7e41d0c92a85f3e6d1c0a4b9f8e7d6c5b4a3921",
             "path": "q4/quantum-model.json",
             "sha256": "8731e179ee1259800613d2e5bf45997b3da47b0fb1e8912340f1f6169b81b594",

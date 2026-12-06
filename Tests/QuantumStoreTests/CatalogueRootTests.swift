@@ -49,7 +49,7 @@ private func catalogueBytes(sequence: Int, generatedAt: String = "2026-12-05T10:
     return (try cat.canonicalData, cat)
 }
 
-private let catalogueURL = "https://huggingface.co/datasets/exalandru/quantum-catalog/resolve/main/catalog.json"
+private let catalogueURL = "https://huggingface.co/datasets/quantum-suite/quantum-catalog/resolve/main/catalog.json"
 
 // MARK: - Catalogue client
 
@@ -61,7 +61,7 @@ private let catalogueURL = "https://huggingface.co/datasets/exalandru/quantum-ca
     }
 
     @Test func datasetUrlBuilder() throws {
-        #expect(try HuggingFaceURL.resolveDataset(repo: "exalandru/quantum-catalog", revision: "main", path: "catalog.json").absoluteString
+        #expect(try HuggingFaceURL.resolveDataset(repo: "quantum-suite/quantum-catalog", revision: "main", path: "catalog.json").absoluteString
                 == catalogueURL)
     }
 

@@ -19,7 +19,7 @@ public struct CatalogueClient: Sendable {
     public let revision: String
     public let path: String
 
-    public init(repo: String = "exalandru/quantum-catalog", revision: String = "main", path: String = "catalog.json") {
+    public init(repo: String = "quantum-suite/quantum-catalog", revision: String = "main", path: String = "catalog.json") {
         self.repo = repo; self.revision = revision; self.path = path
     }
 
