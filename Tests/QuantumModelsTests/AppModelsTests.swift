@@ -202,6 +202,29 @@ struct Env {
         #expect(m.row("beta")?.installedVariant == .q8)
     }
 
+    @Test func willReleaseFiresBeforeRemovalAndBeforeSwitchDrop() async throws {
+        let env = try await Env.make(); defer { env.cleanup() }
+        let m = env.models
+        // Each call records what the store still held at that moment: the hook must run before anything is removed.
+        var calls: [(ids: [String], reqs: Int, installed: Int)] = []
+        m.willRelease = { ids in
+            let i = (try? await env.store.installs()) ?? Installs(requirements: [], installed: [])
+            calls.append((ids, i.requirements.filter { $0.modelId == "alpha" }.count, i.installed.filter { $0.modelId == "alpha" }.count))
+        }
+        // Switch q8 -> q4: the install of q4 adds a requirement, then the hook runs before q8 is dropped.
+        m.select("alpha", .q8); m.get("alpha"); await m.waitForInstall()
+        #expect(calls.isEmpty)                                                  // a plain install releases nothing
+        m.select("alpha", .q4); m.get("alpha"); await m.waitForInstall()
+        #expect(calls.count == 1 && calls[0].ids == ["alpha"] && calls[0].reqs == 2 && calls[0].installed == 2)
+        #expect(try await env.store.installs().installed.filter { $0.modelId == "alpha" }.map(\.variant) == [.q4])
+        // Remove: the hook runs before the requirement is removed and garbage collected.
+        m.requestRemoval("alpha")
+        #expect(calls.count == 1)                                               // the prompt alone does not release
+        _ = try await m.confirmRemoval()
+        #expect(calls.count == 2 && calls[1].ids == ["alpha"] && calls[1].reqs == 1 && calls[1].installed == 1)
+        #expect(m.row("alpha")?.installedVariant == nil)
+    }
+
     @Test func requiredRowsCannotBeRemoved() async throws {
         let env = try await Env.make(); defer { env.cleanup() }
         env.models.get("Hone 1.0"); await env.models.waitForInstall()

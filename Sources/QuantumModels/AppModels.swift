@@ -50,6 +50,10 @@ public final class AppModels {
     public private(set) var removalPrompt: RemovalPrompt?
     /// Gallery / previews only.
     public var preview: PreviewOverrides?
+    /// Called with the row's model ids BEFORE this controller removes requirements and collects garbage (Remove, and the
+    /// old variant's drop at the end of a Switch). The app uses it to let go of weights it still holds open (a warm engine),
+    /// so the blobs are not deleted under it. Awaited: removal continues once it returns.
+    @ObservationIgnored public var willRelease: (@MainActor (_ modelIds: [String]) async -> Void)?
 
     public var storePath: String { preview?.storePath ?? store.layout.root.path }
     public var effectiveVolumeName: String { preview?.volumeName ?? volumeName }
@@ -370,6 +374,7 @@ public final class AppModels {
                 tracker.finish(e.variants[v.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
             }
             if let old {
+                await willRelease?(row.modelIds)
                 for id in row.modelIds { try await store.removeRequirement(app: key, modelId: id, variant: old) }
                 _ = try await store.collectGarbage()
             }
@@ -456,6 +461,7 @@ public final class AppModels {
         removalPrompt = nil
         if preview != nil { return nil }
         let stillUsed = prompt.stillUsedBy
+        await willRelease?(row.modelIds)
         for id in row.modelIds { try await store.removeRequirement(app: requirementKey, modelId: id, variant: prompt.variant) }
         let report = try await store.collectGarbage()
         await reload()
