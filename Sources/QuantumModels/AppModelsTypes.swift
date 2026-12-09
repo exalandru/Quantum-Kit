@@ -27,6 +27,8 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     /// The app's `recommend` answer for the row's first model.
     public var recommended: Variant?
     public var inCatalogue: Bool
+    /// Members that offer several variants share none: the row is shown as an issue, never silently fixed.
+    public var variantConflict: Bool = false
     public var canRemove: Bool { installedVariant != nil && !isRequired }
 }
 
@@ -58,6 +60,8 @@ public struct DownloadProgress: Equatable, Sendable {
 public enum RowIssue: Equatable, Sendable {
     case notEnoughSpace(needed: Int64, free: Int64, volume: String)
     case notInCatalogue
+    /// The row's multi-variant members share no variant.
+    case noCommonVariant
     case failed(String)
 }
 

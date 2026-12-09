@@ -377,6 +377,9 @@ private struct ModelRowView: View {
         case .notInCatalogue:
             Banner(kind: .warn, symbol: "exclamationmark.triangle", strong: "Not in the model catalogue.",
                    rest: "Refresh the catalogue and try again.", compact: true)
+        case .noCommonVariant:
+            Banner(kind: .warn, symbol: "exclamationmark.triangle", strong: "No shared variant.",
+                   rest: "The parts of \(row.title) offer different variants; the catalogue needs fixing.", compact: true)
         case .failed(let m):
             Banner(kind: .down, symbol: "exclamationmark.triangle", strong: "Download failed.", rest: m, compact: true)
         }

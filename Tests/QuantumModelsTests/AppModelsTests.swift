@@ -32,7 +32,8 @@ struct Env {
     }
 
     static func make(requirements: AppRequirements = requirements(), free: Int64 = 10_000_000_000, app: SuiteApp = .qu,
-                     online: Bool = true) async throws -> Env {
+                     online: Bool = true,
+                     extra: (MemoryCatalogue) throws -> Void = { _ in }) async throws -> Env {
         let transport = MemoryTransport()
         let cat = MemoryCatalogue(transport: transport)
         func dit(_ id: String, _ v: Variant) -> MemoryCatalogue.File {
@@ -57,6 +58,7 @@ struct Env {
         let licFile = MemoryCatalogue.File(remote: "gated/LICENSE", logical: "LICENSE", component: nil, data: Data(licenseText.utf8))
         try cat.add(modelId: "gated", displayName: "Gated", license: lic,
                     variants: [.q6, .q4].map { .init(variant: $0, files: [dit("gated", $0), licFile]) })
+        try extra(cat)
         try cat.publish()
         let layout = StoreLayout(root: FileManager.default.temporaryDirectory.appendingPathComponent("qm-test-\(UUID().uuidString)", isDirectory: true))
         let store = ModelStore(layout: layout, bundleId: "com.exalandru.test")

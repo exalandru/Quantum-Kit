@@ -243,9 +243,12 @@ public struct ManifestReference: Codable, Sendable, Hashable {
     public var path: String
     public var sha256: String
     public var bytes: Int64
-    public init(repo: String, revision: String, path: String, sha256: String, bytes: Int64) {
+    /// `"model"` (default when absent) or `"dataset"`: the kind of Hugging Face repo that hosts the manifest.
+    /// Kept as written so an unknown value does not fail the catalogue; `HuggingFaceURL.resolve(manifest:)` refuses it.
+    public var repoType: String?
+    public init(repo: String, revision: String, path: String, sha256: String, bytes: Int64, repoType: String? = nil) {
         self.repo = repo; self.revision = revision; self.path = path
-        self.sha256 = sha256; self.bytes = bytes
+        self.sha256 = sha256; self.bytes = bytes; self.repoType = repoType
     }
 }
 

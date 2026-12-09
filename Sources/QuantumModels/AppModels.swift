@@ -138,6 +138,14 @@ public final class AppModels {
 
     private func entry(_ modelId: String) -> CatalogueEntry? { catalogue?.models.first { $0.modelId == modelId } }
 
+    /// The variant a member of a row is installed / resolved at when the row's variant is `rowVariant`: a member that offers
+    /// a single variant always uses it; any other follows the row.
+    static func memberVariant(_ e: CatalogueEntry?, _ rowVariant: Variant) -> Variant {
+        guard let e, e.variants.count == 1, let only = e.variants.keys.first.flatMap({ Variant(rawValue: $0) }) else { return rowVariant }
+        return only
+    }
+    func memberVariant(_ modelId: String, _ rowVariant: Variant) -> Variant { Self.memberVariant(entry(modelId), rowVariant) }
+
     private func rebuild() {
         var order: [String] = []
         var rowOrder: [String] = []
@@ -154,14 +162,24 @@ public final class AppModels {
             let complete = entries.count == reqs.count
             var variants: [Variant] = []
             var sizes: [Variant: Int64] = [:]
+            var conflict = false
             if complete, !entries.isEmpty {
-                variants = Self.variantOrder.filter { v in entries.allSatisfy { $0.variants[v.rawValue] != nil } }
+                // Choices = variants of the members that have more than one (intersection); single-variant members follow.
+                let multi = entries.filter { $0.variants.count > 1 }
+                let basis = multi.isEmpty ? entries : multi
+                variants = Self.variantOrder.filter { v in basis.allSatisfy { $0.variants[v.rawValue] != nil } }
+                conflict = variants.isEmpty
                 for v in variants {
-                    let parts = entries.compactMap { $0.variants[v.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } }
+                    let parts = entries.compactMap { e in
+                        e.variants[Self.memberVariant(e, v).rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes }
+                    }
                     if parts.count == entries.count { sizes[v] = parts.reduce(0, +) }
                 }
             }
-            let installedVariant = Self.variantOrder.first { v in reqs.allSatisfy { isInstalledForApp($0.modelId, v, minRelease: $0.minRelease) } }
+            let installCandidates = complete && !entries.isEmpty ? variants : Self.variantOrder
+            let installedVariant = installCandidates.first { v in
+                reqs.allSatisfy { r in isInstalledForApp(r.modelId, memberVariant(r.modelId, v), minRelease: r.minRelease) }
+            }
             let others = otherApps(modelIds: reqs.map(\.modelId))
             var names: [String] = []
             for e in entries { let n = e.license.name ?? e.license.id; if !names.contains(n) { names.append(n) } }
@@ -173,11 +191,15 @@ public final class AppModels {
                 id: id, title: title, role: reqs.compactMap(\.role).first, section: section,
                 sectionHint: reqs.compactMap(\.sectionHint).first, modelIds: reqs.map(\.modelId), isRequired: required,
                 licenseNames: names, variants: variants, isFixed: variants == [.native], sizes: sizes,
-                installedVariant: installedVariant, alsoUsedBy: others, recommended: rec, inCatalogue: complete))
+                installedVariant: installedVariant, alsoUsedBy: others, recommended: rec, inCatalogue: complete,
+                variantConflict: conflict))
+            if conflict { activities[id] = .issue(.noCommonVariant) }
+            else if case .issue(.noCommonVariant)? = activities[id] { activities[id] = nil }
             // Selection: keep a valid choice, else installed → recommended → default → first offered.
-            let offered = variants.isEmpty ? [reqs[0].defaultVariant] : variants
+            let lead = reqs.first { r in entry(r.modelId).map { $0.variants.count > 1 } ?? false } ?? reqs[0]
+            let offered = variants.isEmpty ? [lead.defaultVariant] : variants
             if !chosenByUser.contains(id) || selection[id] == nil || !offered.contains(selection[id]!) {
-                selection[id] = installedVariant ?? rec ?? (offered.contains(reqs[0].defaultVariant) ? reqs[0].defaultVariant : offered[0])
+                selection[id] = installedVariant ?? rec ?? (offered.contains(lead.defaultVariant) ? lead.defaultVariant : offered[0])
             }
         }
         for r in built where !order.contains(r.section) { order.append(r.section) }
@@ -248,8 +270,9 @@ public final class AppModels {
     private func missingBytes(_ row: ModelRow, _ v: Variant) -> Int64 {
         row.modelIds.reduce(0) { sum, id in
             let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
-            if installs.installed.contains(where: { $0.modelId == id && $0.variant == v && $0.release >= minRel }) { return sum }
-            return sum + (entry(id)?.variants[v.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
+            let mv = memberVariant(id, v)
+            if installs.installed.contains(where: { $0.modelId == id && $0.variant == mv && $0.release >= minRel }) { return sum }
+            return sum + (entry(id)?.variants[mv.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
         }
     }
 
@@ -262,7 +285,7 @@ public final class AppModels {
 
     /// Get / Switch for the chosen variant of a row. Checks space, then the license step, then downloads.
     public func get(_ rowId: String) {
-        guard let row = row(rowId), installTask == nil, canDownload, row.inCatalogue else {
+        guard let row = row(rowId), installTask == nil, canDownload, row.inCatalogue, !row.variantConflict else {
             if let row = self.row(rowId), !row.inCatalogue { activities[rowId] = .issue(.notInCatalogue) }
             return
         }
@@ -305,7 +328,7 @@ public final class AppModels {
     /// The license file of the model's manifest (spec §2.2 `files`), nil when it cannot be read.
     nonisolated static func loadLicenseText(entry e: CatalogueEntry, variant v: Variant, transport: any BlobTransport) async -> String? {
         guard let ref = e.variants[v.rawValue]?.manifest ?? e.variants.values.compactMap(\.manifest).first,
-              let mURL = try? HuggingFaceURL.resolve(repo: ref.repo, revision: ref.revision, path: ref.path),
+              let mURL = try? HuggingFaceURL.resolve(manifest: ref),
               let mBytes = try? await fetchBounded(mURL, limit: ref.bytes, transport: transport),
               CanonicalJSON.sha256Hex(mBytes) == ref.sha256,
               let manifest = try? ModelManifest.decode(from: mBytes),
@@ -362,20 +385,24 @@ public final class AppModels {
         do {
             for id in row.modelIds {
                 try Task.checkCancellation()
-                guard let e = entry(id), e.variants[v.rawValue] != nil else { throw StoreError.noManifest(v) }
+                let mv = memberVariant(id, v)
+                guard let e = entry(id), e.variants[mv.rawValue] != nil else { throw StoreError.noManifest(mv) }
                 let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
                 let base = tracker.base
-                _ = try await store.install(entry: e, variant: v, app: key, minRelease: minRel, transport: transport,
+                _ = try await store.install(entry: e, variant: mv, app: key, minRelease: minRel, transport: transport,
                                             acceptLicense: { _ in accepted }) { [weak self] p in
                     let done = min(total, base + p.bytesDone)
                     let dt = Date().timeIntervalSince(tracker.started)
                     Task { @MainActor in self?.report(row.id, v, done: done, total: total, rate: dt > 0.2 ? Double(done) / dt : 0) }
                 }
-                tracker.finish(e.variants[v.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
+                tracker.finish(e.variants[mv.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
             }
             if let old {
                 await willRelease?(row.modelIds)
-                for id in row.modelIds { try await store.removeRequirement(app: key, modelId: id, variant: old) }
+                for id in row.modelIds {
+                    let oldV = memberVariant(id, old), newV = memberVariant(id, v)
+                    if oldV != newV { try await store.removeRequirement(app: key, modelId: id, variant: oldV) }
+                }
                 _ = try await store.collectGarbage()
             }
             activities[row.id] = nil
@@ -433,13 +460,15 @@ public final class AppModels {
     public func requestRemoval(_ rowId: String) {
         guard let row = row(rowId), row.canRemove, let v = row.installedVariant else { return }
         if let p = preview?.removal, p.rowId == rowId { removalPrompt = p; return }
-        let holders = installs.requirements.filter { row.modelIds.contains($0.modelId) && $0.variant == v && !isOwnKey($0.app) }
+        let holders = installs.requirements.filter { r in
+            row.modelIds.contains(r.modelId) && r.variant == memberVariant(r.modelId, v) && !isOwnKey(r.app)
+        }
         var users: [SuiteApp] = []
         for h in holders {
             let a = SuiteApp.lookup(h.app) ?? SuiteApp(id: h.app, name: h.app)
             if !users.contains(a) { users.append(a) }
         }
-        let keys = Set(row.modelIds.map { ModelKey(modelId: $0, variant: v) })
+        let keys = Set(row.modelIds.map { ModelKey(modelId: $0, variant: memberVariant($0, v)) })
         var freed: Int64 = 0, kept: Int64 = 0
         if holders.isEmpty {
             freed = StorageMath.bytesFreed(removing: keys, installed: blobs)
@@ -462,7 +491,7 @@ public final class AppModels {
         if preview != nil { return nil }
         let stillUsed = prompt.stillUsedBy
         await willRelease?(row.modelIds)
-        for id in row.modelIds { try await store.removeRequirement(app: requirementKey, modelId: id, variant: prompt.variant) }
+        for id in row.modelIds { try await store.removeRequirement(app: requirementKey, modelId: id, variant: memberVariant(id, prompt.variant)) }
         let report = try await store.collectGarbage()
         await reload()
         return RemovalResult(freedBytes: report.removedBlobBytes, stillUsedBy: stillUsed)
@@ -476,9 +505,10 @@ public final class AppModels {
         let lease = ModelLease(store: store)
         do {
             for id in modelIds {
+                let mv = memberVariant(id, variant)
                 do {
-                    lease.add(ModelKey(modelId: id, variant: variant),
-                              try await store.resolve(modelId: id, variant: variant, app: requirementKey))
+                    lease.add(ModelKey(modelId: id, variant: mv),
+                              try await store.resolve(modelId: id, variant: mv, app: requirementKey))
                 } catch let e as StoreError {
                     switch e {
                     case .notRequired, .notInstalled:

@@ -42,7 +42,7 @@ extension ModelStore {
         try await requireOnline()
 
         // 1. Manifest.
-        let manifestURL = try HuggingFaceURL.resolve(repo: ref.repo, revision: ref.revision, path: ref.path)
+        let manifestURL = try HuggingFaceURL.resolve(manifest: ref)
         let manifestBytes = try await Self.fetchWhole(manifestURL, limit: ref.bytes, transport: transport)
         guard Int64(manifestBytes.count) == ref.bytes else {
             throw StoreError.integrity("manifest size \(manifestBytes.count) != expected \(ref.bytes)")

@@ -198,4 +198,13 @@ public enum HuggingFaceURL {
         guard let url = URL(string: string) else { throw StoreError.manifestMismatch("unbuildable URL \(string)") }
         return url
     }
+
+    /// URL of a catalogue manifest reference, by its `repoType` (absent = `model`). An unknown value is refused.
+    public static func resolve(manifest ref: ManifestReference) throws -> URL {
+        switch ref.repoType {
+        case nil, "model"?: return try resolve(repo: ref.repo, revision: ref.revision, path: ref.path)
+        case "dataset"?: return try resolveDataset(repo: ref.repo, revision: ref.revision, path: ref.path)
+        case let other?: throw StoreError.manifestMismatch("unknown repoType \(other)")
+        }
+    }
 }
