@@ -6,9 +6,9 @@ import SwiftUI
 /// One app of the Quantum suite: id, names, colour and icon. The single home of the suite icons
 /// (`Resources/img/<id>.png`); the Portal and the in-app Models sheet both read them from here.
 public struct SuiteApp: Identifiable, Hashable, Sendable {
-    /// `qis qvu qiu qfm qmc qme`: the `appId` of the Portal's `apps.json`.
+    /// `qis qu qfm qmc qme`: the `appId` of the Portal's `apps.json`.
     public let id: String
-    /// Short name used in sentences and chips ("Video Upscaler").
+    /// Short name used in sentences and chips ("Upscaler").
     public let name: String
     public var fullName: String { "Quantum \(name)" }
     /// `com.exalandru.<id>`: the key the Portal records requirements under (`installs.json` `app`).
@@ -18,14 +18,13 @@ public struct SuiteApp: Identifiable, Hashable, Sendable {
     public init(id: String, name: String) { self.id = id; self.name = name }
 
     public static let qis = SuiteApp(id: "qis", name: "Image Studio")
-    public static let qvu = SuiteApp(id: "qvu", name: "Video Upscaler")
-    public static let qiu = SuiteApp(id: "qiu", name: "Image Upscaler")
+    public static let qu = SuiteApp(id: "qu", name: "Upscaler")
     public static let qfm = SuiteApp(id: "qfm", name: "Film Maker")
     public static let qmc = SuiteApp(id: "qmc", name: "Music Composer")
     public static let qme = SuiteApp(id: "qme", name: "Media Encoder")
-    public static let all: [SuiteApp] = [.qis, .qvu, .qiu, .qfm, .qmc, .qme]
+    public static let all: [SuiteApp] = [.qis, .qu, .qfm, .qmc, .qme]
 
-    /// The app for an id (`qvu`) or a bundle id / requirement key (`com.exalandru.qvu`); nil for anything else.
+    /// The app for an id (`qu`) or a bundle id / requirement key (`com.exalandru.qu`); nil for anything else.
     public static func lookup(_ key: String) -> SuiteApp? {
         all.first { $0.id == key || $0.bundleId == key }
     }

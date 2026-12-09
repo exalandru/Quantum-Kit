@@ -45,7 +45,7 @@ struct ModelsGalleryPage: View {
     }
 }
 
-/// Stand-in for the app window behind the sheet (the mockup draws a screenshot of QVU): toolbar and blurred panels.
+/// Stand-in for the app window behind the sheet (the mockup draws a screenshot of Quantum Upscaler): toolbar and blurred panels.
 private struct AppBackdrop: View {
     var body: some View {
         ZStack(alignment: .top) {
@@ -59,7 +59,7 @@ private struct AppBackdrop: View {
                 Circle().fill(Color(.sRGB, red: 1, green: 0.37, blue: 0.34)).frame(width: 12, height: 12)
                 Circle().fill(Color(.sRGB, red: 1, green: 0.74, blue: 0.18)).frame(width: 12, height: 12)
                 Circle().fill(Color(.sRGB, red: 0.16, green: 0.79, blue: 0.25)).frame(width: 12, height: 12)
-                Text("Quantum Video Upscaler").font(Theme.fontSM(.semibold)).foregroundStyle(Theme.text).padding(.leading, 12)
+                Text("Quantum Upscaler").font(Theme.fontSM(.semibold)).foregroundStyle(Theme.text).padding(.leading, 12)
                 Spacer()
                 QTag("1 running"); QTag("1 waiting")
                 Button { } label: { Text("Start queue") }.buttonStyle(QButtonStyle(kind: .primary))

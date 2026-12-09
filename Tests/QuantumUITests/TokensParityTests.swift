@@ -16,7 +16,7 @@ struct TokensParityTests {
         "accent-tint": Theme.accentTint, "overlay-dark": Theme.overlayDark, "shade": Theme.shade,
         "sheet-backdrop": Theme.sheetBackdrop, "mask": Theme.mask, "on-accent": Theme.onAccent,
         "window": Theme.window, "window-border": Theme.windowBorder,
-        "c-qis": Theme.suite("qis"), "c-qvu": Theme.suite("qvu"), "c-qiu": Theme.suite("qiu"),
+        "c-qis": Theme.suite("qis"), "c-qu": Theme.suite("qu"),
         "c-qfm": Theme.suite("qfm"), "c-qmc": Theme.suite("qmc"), "c-qme": Theme.suite("qme"),
         "c-shared": Theme.suite("shared"),
     ]

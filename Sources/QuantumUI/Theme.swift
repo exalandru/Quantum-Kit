@@ -41,18 +41,16 @@ public enum Theme {
 
     // Per-app colours of the suite (storage bar, legend). Mirrored by `--c-*` in tokens.css.
     public static let suiteQIS = Color(hex: 0x5eb8ff)
-    public static let suiteQVU = Color(hex: 0xa78bfa)
-    public static let suiteQIU = Color(hex: 0x2dd4bf)
+    public static let suiteQU = Color(hex: 0xa78bfa)
     public static let suiteQFM = Color(hex: 0xf472b6)
     public static let suiteQMC = Color(hex: 0xfbbf24)
     public static let suiteQME = Color(hex: 0xfb923c)
     public static let suiteShared = Color(hex: 0x4ade80)
-    /// Colour of an app (`qis`, `qvu`, …) or of `shared`; `Theme.faint` for an unknown id.
+    /// Colour of an app (`qis`, `qu`, …) or of `shared`; `Theme.faint` for an unknown id.
     public static func suite(_ id: String) -> Color {
         switch id {
         case "qis": return suiteQIS
-        case "qvu": return suiteQVU
-        case "qiu": return suiteQIU
+        case "qu": return suiteQU
         case "qfm": return suiteQFM
         case "qmc": return suiteQMC
         case "qme": return suiteQME

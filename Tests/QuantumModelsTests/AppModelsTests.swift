@@ -31,7 +31,7 @@ struct Env {
         ])
     }
 
-    static func make(requirements: AppRequirements = requirements(), free: Int64 = 10_000_000_000, app: SuiteApp = .qvu,
+    static func make(requirements: AppRequirements = requirements(), free: Int64 = 10_000_000_000, app: SuiteApp = .qu,
                      online: Bool = true) async throws -> Env {
         let transport = MemoryTransport()
         let cat = MemoryCatalogue(transport: transport)
@@ -118,7 +118,7 @@ struct Env {
         m.get("Hone 1.0"); await m.waitForInstall()
         #expect(m.row("Hone 1.0")?.installedVariant == .native)
         let installs = try await env.store.installs()
-        #expect(installs.requirements.filter { $0.app == "com.exalandru.qvu" }.map(\.modelId).sorted() == ["alpha", "hone-a", "hone-b"])
+        #expect(installs.requirements.filter { $0.app == "com.exalandru.qu" }.map(\.modelId).sorted() == ["alpha", "hone-a", "hone-b"])
         // Installing a second precision of the same model is a Switch, not a second install.
         m.select("alpha", .q4)
         #expect(m.action(for: m.row("alpha")!) == .switchTo(.q4))
@@ -126,9 +126,9 @@ struct Env {
 
     @Test func alsoChipsFromOtherAppsRequirements() async throws {
         let env = try await Env.make(); defer { env.cleanup() }
-        try await env.installForOtherApp("alpha", .q8, app: SuiteApp.qiu.bundleId)
+        try await env.installForOtherApp("alpha", .q8, app: SuiteApp.qis.bundleId)
         try await env.installForOtherApp("beta", .q8, app: "com.exalandru.portal")     // not a suite app: no chip
-        #expect(env.models.row("alpha")?.alsoUsedBy == [.qiu])
+        #expect(env.models.row("alpha")?.alsoUsedBy == [.qis])
         #expect(env.models.row("beta")?.alsoUsedBy == [])
         #expect(env.models.row("alpha")?.installedVariant == nil)     // another app's install is not installed *for this app*
     }
@@ -170,17 +170,17 @@ struct Env {
         let env = try await Env.make(); defer { env.cleanup() }
         let m = env.models
         m.select("alpha", .q8); m.get("alpha"); await m.waitForInstall()
-        try await env.installForOtherApp("alpha", .q8, app: SuiteApp.qiu.bundleId)
+        try await env.installForOtherApp("alpha", .q8, app: SuiteApp.qis.bundleId)
         // Another app still uses it: nothing is freed, files stay.
         m.requestRemoval("alpha")
         var prompt = try #require(m.removalPrompt)
-        #expect(prompt.stillUsedBy == [.qiu] && prompt.bytesFreed == 0 && prompt.downloadBytes == 400_000)
+        #expect(prompt.stillUsedBy == [.qis] && prompt.bytesFreed == 0 && prompt.downloadBytes == 400_000)
         let shared = try #require(try await m.confirmRemoval())
-        #expect(shared.freedBytes == 0 && shared.stillUsedBy == [.qiu])
+        #expect(shared.freedBytes == 0 && shared.stillUsedBy == [.qis])
         #expect(m.row("alpha")?.installedVariant == nil)
         #expect(FileManager.default.fileExists(atPath: env.layout.manifestURL(modelId: "alpha", variant: .q8, release: 1).path))
         // The last user removes it: the bytes are freed, and the dialog announced the same number.
-        try await env.store.removeRequirement(app: SuiteApp.qiu.bundleId, modelId: "alpha", variant: .q8)
+        try await env.store.removeRequirement(app: SuiteApp.qis.bundleId, modelId: "alpha", variant: .q8)
         m.select("alpha", .q8); m.get("alpha"); await m.waitForInstall()
         m.requestRemoval("alpha")
         prompt = try #require(m.removalPrompt)
@@ -325,8 +325,8 @@ struct Env {
 
 @Suite struct SuiteAppTests {
     @Test func lookupAcceptsIdAndBundleId() {
-        #expect(SuiteApp.lookup("qvu") == .qvu && SuiteApp.lookup("com.exalandru.qfm") == .qfm && SuiteApp.lookup("com.exalandru.portal") == nil)
-        #expect(SuiteApp.all.map(\.id) == ["qis", "qvu", "qiu", "qfm", "qmc", "qme"])
+        #expect(SuiteApp.lookup("qu") == .qu && SuiteApp.lookup("qvu") == nil && SuiteApp.lookup("com.exalandru.qfm") == .qfm && SuiteApp.lookup("com.exalandru.portal") == nil)
+        #expect(SuiteApp.all.map(\.id) == ["qis", "qu", "qfm", "qmc", "qme"])
     }
     @Test func everySuiteAppHasAnIcon() {
         for a in SuiteApp.all { #expect(a.icon != nil, "missing icon for \(a.id)") }
