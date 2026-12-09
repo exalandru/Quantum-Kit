@@ -29,6 +29,10 @@ public struct ModelRow: Identifiable, Equatable, Sendable {
     public var inCatalogue: Bool
     /// Members that offer several variants share none: the row is shown as an issue, never silently fixed.
     public var variantConflict: Bool = false
+    /// A member is produced on this Mac by an app-registered `LocalConverter` (no catalogue download).
+    public var isLocalConversion: Bool = false
+    /// Bytes the converter downloads per variant (conversion rows only; `sizes` is what lands in the store).
+    public var downloadSizes: [Variant: Int64] = [:]
     public var canRemove: Bool { installedVariant != nil && !isRequired }
 }
 
@@ -47,9 +51,12 @@ public struct DownloadProgress: Equatable, Sendable {
     public var bytesPerSecond: Double
     /// The last file's SHA-256 is checked as it downloads; set once all bytes are in.
     public var verifying: Bool
-    public init(variant: Variant, doneBytes: Int64, totalBytes: Int64, bytesPerSecond: Double, verifying: Bool = false) {
+    /// `.converting` while a `LocalConverter` converts (the sheet says "Converting…"); `.downloading` otherwise.
+    public var phase: ConversionPhase
+    public init(variant: Variant, doneBytes: Int64, totalBytes: Int64, bytesPerSecond: Double, verifying: Bool = false,
+                phase: ConversionPhase = .downloading) {
         self.variant = variant; self.doneBytes = doneBytes; self.totalBytes = totalBytes
-        self.bytesPerSecond = bytesPerSecond; self.verifying = verifying
+        self.bytesPerSecond = bytesPerSecond; self.verifying = verifying; self.phase = phase
     }
     public var fraction: Double { totalBytes > 0 ? min(1, Double(doneBytes) / Double(totalBytes)) : 0 }
     public var secondsLeft: Int? {

@@ -389,14 +389,17 @@ public struct QFlowLayout: Layout {
     public func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let result = arrange(width: bounds.width, subviews: subviews)
         for (i, p) in result.points.enumerated() {
-            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y), proposal: .unspecified)
+            subviews[i].place(at: CGPoint(x: bounds.minX + p.x, y: bounds.minY + p.y),
+                              proposal: ProposedViewSize(width: min(subviews[i].sizeThatFits(.unspecified).width, bounds.width), height: nil))
         }
     }
     private func arrange(width: CGFloat, subviews: Subviews) -> (size: CGSize, points: [CGPoint]) {
         var x: CGFloat = 0, y: CGFloat = 0, rowH: CGFloat = 0, maxX: CGFloat = 0
         var points: [CGPoint] = []
         for s in subviews {
-            let sz = s.sizeThatFits(.unspecified)
+            // A child wider than the row is placed at the row's width (a truncating view shortens, never overflows).
+            var sz = s.sizeThatFits(.unspecified)
+            sz.width = min(sz.width, width)
             if x > 0 && x + sz.width > width { x = 0; y += rowH + spacing; rowH = 0 }
             points.append(CGPoint(x: x, y: y))
             x += sz.width + spacing; rowH = max(rowH, sz.height); maxX = max(maxX, x - spacing)

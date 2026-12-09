@@ -9,7 +9,6 @@ final class FreeBox: @unchecked Sendable {
     private let lock = NSLock(); private var v: Int64 = 0
     var value: Int64 { get { lock.withLock { v } } set { lock.withLock { v = newValue } } }
 }
-let freeBox = FreeBox()
 
 let licenseText = "TEST COMMUNITY LICENSE\nYou may use this model if your revenue is below 10M."
 
@@ -20,6 +19,8 @@ struct Env {
     let store: ModelStore
     let layout: StoreLayout
     let models: AppModels
+    /// Free bytes this Env's controller sees (per Env: suites run in parallel).
+    let free: FreeBox
 
     static func requirements() -> AppRequirements {
         AppRequirements(models: [
@@ -32,7 +33,7 @@ struct Env {
     }
 
     static func make(requirements: AppRequirements = requirements(), free: Int64 = 10_000_000_000, app: SuiteApp = .qu,
-                     online: Bool = true,
+                     online: Bool = true, converters: [any LocalConverter] = [],
                      extra: (MemoryCatalogue) throws -> Void = { _ in }) async throws -> Env {
         let transport = MemoryTransport()
         let cat = MemoryCatalogue(transport: transport)
@@ -62,13 +63,15 @@ struct Env {
         try cat.publish()
         let layout = StoreLayout(root: FileManager.default.temporaryDirectory.appendingPathComponent("qm-test-\(UUID().uuidString)", isDirectory: true))
         let store = ModelStore(layout: layout, bundleId: "com.exalandru.test")
+        let freeBox = FreeBox()
         let models = AppModels(app: app, requirements: requirements, store: store, transport: transport,
-                               recommend: { $0.modelId == "alpha" ? .q6 : nil }, freeSpace: { _ in freeBox.value })
+                               recommend: { $0.modelId == "alpha" ? .q6 : nil }, freeSpace: { _ in freeBox.value },
+                               localConverters: converters)
         freeBox.value = free
         try await store.open()
         _ = try await CatalogueClient().refresh(store: store, transport: transport)
         if online { await models.start() } else { transport.offline = true; await models.start() }
-        return Env(transport: transport, cat: cat, store: store, layout: layout, models: models)
+        return Env(transport: transport, cat: cat, store: store, layout: layout, models: models, free: freeBox)
     }
 
     func cleanup() { try? FileManager.default.removeItem(at: layout.root) }
@@ -277,7 +280,7 @@ struct Env {
 
     @Test func notEnoughSpaceStopsBeforeDownloading() async throws {
         let env = try await Env.make(); defer { env.cleanup() }
-        freeBox.value = 300_000
+        env.free.value = 300_000
         await env.models.reload()
         env.models.get("alpha")
         guard case .issue(.notEnoughSpace(let needed, let free, _))? = env.models.activities["alpha"] else {

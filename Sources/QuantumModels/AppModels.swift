@@ -25,6 +25,8 @@ public final class AppModels {
     @ObservationIgnored private let hfTokens: HFTokenStore?
     @ObservationIgnored private let hfGate: @Sendable (CatalogueEntry) -> Bool
     @ObservationIgnored private let family: (@MainActor (ModelRow) -> Color)?
+    /// App-provided installers of models produced on this Mac, by model id (first registration of an id wins).
+    @ObservationIgnored private let converters: [String: any LocalConverter]
     @ObservationIgnored private var installTask: Task<Void, Never>?
     /// Rows whose variant the user picked: a reload keeps their choice, the others follow installed → recommended → default.
     @ObservationIgnored private var chosenByUser: Set<String> = []
@@ -76,7 +78,8 @@ public final class AppModels {
         hfGate: @escaping @Sendable (CatalogueEntry) -> Bool = { _ in false },
         hfCache: HFTokenCache = HFTokenCache(),
         hfTokens: HFTokenStore? = nil,
-        familyColor: (@MainActor (ModelRow) -> Color)? = nil
+        familyColor: (@MainActor (ModelRow) -> Color)? = nil,
+        localConverters: [any LocalConverter] = []
     ) {
         self.app = app
         self.requirementKey = requirementKey ?? app.bundleId
@@ -84,6 +87,7 @@ public final class AppModels {
         self.store = store; self.transport = transport; self.catalogueClient = catalogueClient
         self.recommend = recommend; self.freeSpace = freeSpace; self.jobsUsing = jobsUsing
         self.hfCache = hfCache; self.hfTokens = hfTokens; self.hfGate = hfGate; self.family = familyColor
+        self.converters = Dictionary(localConverters.map { ($0.modelId, $0) }, uniquingKeysWith: { first, _ in first })
         if let hfTokens, hfCache.token == nil { hfCache.token = hfTokens.read() }
         hfSignedIn = hfCache.token != nil
         rebuild()
@@ -136,7 +140,9 @@ public final class AppModels {
 
     private static let variantOrder: [Variant] = [.q8, .q6, .q4, .native]
 
-    private func entry(_ modelId: String) -> CatalogueEntry? { catalogue?.models.first { $0.modelId == modelId } }
+    private func catalogueEntry(_ modelId: String) -> CatalogueEntry? { catalogue?.models.first { $0.modelId == modelId } }
+    /// The row facts of a model: its converter's (a conversion row), else the catalogue's.
+    private func entry(_ modelId: String) -> CatalogueEntry? { converters[modelId]?.syntheticEntry ?? catalogueEntry(modelId) }
 
     /// The variant a member of a row is installed / resolved at when the row's variant is `rowVariant`: a member that offers
     /// a single variant always uses it; any other follows the row.
@@ -185,6 +191,13 @@ public final class AppModels {
             for e in entries { let n = e.license.name ?? e.license.id; if !names.contains(n) { names.append(n) } }
             let title = reqs.count > 1 ? (reqs[0].group ?? reqs[0].modelId) : (entries.first?.displayName ?? reqs[0].group ?? reqs[0].modelId)
             let required = reqs.contains { !$0.optional }
+            let converted = reqs.filter { converters[$0.modelId] != nil }
+            var downloads: [Variant: Int64] = [:]
+            if !converted.isEmpty {
+                for v in variants {
+                    downloads[v] = converted.reduce(0) { $0 + (converters[$1.modelId]?.downloadBytes(for: Self.memberVariant(entry($1.modelId), v)) ?? 0) }
+                }
+            }
             let rec = entries.first.flatMap { recommend($0) }.flatMap { variants.contains($0) ? $0 : nil }
             let section = reqs.compactMap(\.section).first ?? (required ? "Required models" : "Optional models")
             built.append(ModelRow(
@@ -192,7 +205,7 @@ public final class AppModels {
                 sectionHint: reqs.compactMap(\.sectionHint).first, modelIds: reqs.map(\.modelId), isRequired: required,
                 licenseNames: names, variants: variants, isFixed: variants == [.native], sizes: sizes,
                 installedVariant: installedVariant, alsoUsedBy: others, recommended: rec, inCatalogue: complete,
-                variantConflict: conflict))
+                variantConflict: conflict, isLocalConversion: !converted.isEmpty, downloadSizes: downloads))
             if conflict { activities[id] = .issue(.noCommonVariant) }
             else if case .issue(.noCommonVariant)? = activities[id] { activities[id] = nil }
             // Selection: keep a valid choice, else installed → recommended → default → first offered.
@@ -267,12 +280,36 @@ public final class AppModels {
 
     // MARK: - Install / switch / cancel
 
-    private func missingBytes(_ row: ModelRow, _ v: Variant) -> Int64 {
+    private func isInstalledAnywhere(_ id: String, _ v: Variant, minRelease: Int) -> Bool {
+        installs.installed.contains { $0.modelId == id && $0.variant == v && $0.release >= minRelease }
+    }
+
+    /// Bytes still to move over the network for the row at `v` (the progress total): catalogue downloads, a converter's
+    /// download and the catalogue models it needs first.
+    private func transferBytes(_ row: ModelRow, _ v: Variant) -> Int64 {
         row.modelIds.reduce(0) { sum, id in
             let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
             let mv = memberVariant(id, v)
-            if installs.installed.contains(where: { $0.modelId == id && $0.variant == mv && $0.release >= minRel }) { return sum }
+            if isInstalledAnywhere(id, mv, minRelease: minRel) { return sum }
+            if let c = converters[id] { return sum + c.downloadBytes(for: mv) + missingDependencyBytes(c, mv) }
             return sum + (entry(id)?.variants[mv.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
+        }
+    }
+
+    /// Bytes the store needs for the row at `v`: the transfer plus what a conversion produces.
+    private func missingBytes(_ row: ModelRow, _ v: Variant) -> Int64 {
+        row.modelIds.reduce(transferBytes(row, v)) { sum, id in
+            let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
+            let mv = memberVariant(id, v)
+            guard let c = converters[id], !isInstalledAnywhere(id, mv, minRelease: minRel) else { return sum }
+            return sum + c.producedBytes(for: mv)
+        }
+    }
+
+    private func missingDependencyBytes(_ c: any LocalConverter, _ v: Variant) -> Int64 {
+        c.dependencies(for: v).reduce(0) { sum, d in
+            if isInstalledAnywhere(d.modelId, d.variant, minRelease: d.minRelease) { return sum }
+            return sum + (catalogueEntry(d.modelId)?.variants[d.variant.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0)
         }
     }
 
@@ -307,10 +344,12 @@ public final class AppModels {
 
     private func prepareLicense(row: ModelRow, entry e: CatalogueEntry, variant v: Variant) {
         let transport = self.transport
+        let converter = converters[e.modelId]
         Task { [weak self] in
-            let text = await Self.loadLicenseText(entry: e, variant: v, transport: transport)
+            let text = if let converter { converter.licenseText } else { await Self.loadLicenseText(entry: e, variant: v, transport: transport) }
             guard let self else { return }
-            let content = Self.acceptanceContent(entry: e, variant: v)
+            var content = Self.acceptanceContent(entry: e, variant: v)
+            if let converter { content.licenseURL = converter.licenseURL }
             self.licenseRequest = LicenseRequest(rowId: row.id, modelId: e.modelId, content: content, text: text,
                                                  needsHFSignIn: self.hfGate(e), hfSignedIn: self.hfSignedIn)
         }
@@ -319,6 +358,12 @@ public final class AppModels {
     nonisolated static func acceptanceContent(entry e: CatalogueEntry, variant v: Variant) -> LicenseSheetContent {
         var c = LicenseSheetContent(entry: e, variant: v)
         c.reviewOnly = false
+        if e.origin == .localConversion {
+            c.title = "Convert \(e.displayName) on this Mac"
+            c.checkboxText = "I have read the \(c.licenseName) and confirm I may use this model where I am."
+            c.acceptTitle = "Accept & Convert"
+            return c
+        }
         c.title = "Get \(e.displayName)"
         c.checkboxText = "I have read the \(c.licenseName) and will use this model only as it allows."
         c.acceptTitle = "Accept & Get"
@@ -361,7 +406,7 @@ public final class AppModels {
     public func declineLicense() { licenseRequest = nil }
 
     private func startInstall(_ row: ModelRow, _ v: Variant, accepted: Bool) {
-        let total = missingBytes(row, v)
+        let total = transferBytes(row, v)
         activities[row.id] = .downloading(DownloadProgress(variant: v, doneBytes: 0, totalBytes: total, bytesPerSecond: 0))
         let switching = row.installedVariant.flatMap { $0 != v ? $0 : nil }
         installTask = Task { [weak self] in
@@ -386,6 +431,10 @@ public final class AppModels {
             for id in row.modelIds {
                 try Task.checkCancellation()
                 let mv = memberVariant(id, v)
+                if let c = converters[id] {
+                    try await runConversion(c, row: row, variant: v, member: mv, accepted: accepted, total: total, tracker: tracker)
+                    continue
+                }
                 guard let e = entry(id), e.variants[mv.rawValue] != nil else { throw StoreError.noManifest(mv) }
                 let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
                 let base = tracker.base
@@ -424,8 +473,71 @@ public final class AppModels {
         await reload()
     }
 
-    private func report(_ rowId: String, _ v: Variant, done: Int64, total: Int64, rate: Double) {
+    /// A conversion row's member: its `from` dependencies through the catalogue path, then the app's converter.
+    private func runConversion(_ c: any LocalConverter, row: ModelRow, variant v: Variant, member mv: Variant, accepted: Bool,
+                               total: Int64, tracker: Progress) async throws {
+        let store = store, transport = transport, key = requirementKey, id = c.modelId
+        let minRel = requirements.models.first { $0.modelId == id }?.minRelease ?? 1
+        if isInstalledForApp(id, mv, minRelease: minRel) { return }
+        for d in c.dependencies(for: mv) {
+            try Task.checkCancellation()
+            if isInstalledForApp(d.modelId, d.variant, minRelease: d.minRelease) { continue }
+            guard let e = catalogueEntry(d.modelId), e.variants[d.variant.rawValue] != nil else {
+                throw LocalConversionError.dependencyNotInCatalogue(d.modelId)
+            }
+            let fetched = !isInstalledAnywhere(d.modelId, d.variant, minRelease: d.minRelease)
+            let base = tracker.base
+            do {
+                _ = try await store.install(entry: e, variant: d.variant, app: key, minRelease: d.minRelease, transport: transport,
+                                            acceptLicense: { _ in false }) { [weak self] p in
+                    let done = min(total, base + p.bytesDone)
+                    let dt = Date().timeIntervalSince(tracker.started)
+                    Task { @MainActor in self?.report(row.id, v, done: done, total: total, rate: dt > 0.2 ? Double(done) / dt : 0) }
+                }
+            } catch StoreError.licenseDeclined {
+                throw LocalConversionError.dependencyLicenseNotAccepted(e.displayName)
+            }
+            if fetched { tracker.finish(e.variants[d.variant.rawValue].flatMap { $0.totalBytes ?? $0.estimatedBytes } ?? 0) }
+        }
+        try Task.checkCancellation()
+        // Same record as a download: the earlier acceptance of this license id, else the one just given.
+        var acceptedAt: String?
+        if c.license.acceptance == .clickThrough {
+            let current = try await store.installs()
+            acceptedAt = current.installed.first { $0.modelId == id && $0.licenseId == c.license.id && $0.licenseAcceptedAt != nil }?.licenseAcceptedAt
+            if acceptedAt == nil, accepted { acceptedAt = ISO8601DateFormatter().string(from: Date()) }
+        }
+        let context = LocalConversionContext(variant: mv, store: store, app: key, minRelease: minRel, licenseAcceptedAt: acceptedAt)
+        let base = tracker.base
+        defer { context.cleanUp() }
+        try await c.install(variant: mv, progress: { [weak self] p in
+            Task { @MainActor in self?.reportConversion(row.id, v, p, base: base, total: total, started: tracker.started) }
+        }, context: context)
+        let after = try await store.installs()
+        guard after.installed.contains(where: { $0.modelId == id && $0.variant == mv && $0.release >= minRel }),
+              after.requirements.contains(where: { $0.app == key && $0.modelId == id && $0.variant == mv })
+        else { throw LocalConversionError.notRegistered(c.displayName) }
+        tracker.finish(c.downloadBytes(for: mv))
+    }
+
+    private func reportConversion(_ rowId: String, _ v: Variant, _ r: ConversionProgress, base: Int64, total: Int64, started: Date) {
         guard case .downloading(var p)? = activities[rowId] else { return }
+        switch r.phase {
+        case .downloading:
+            if p.phase == .converting { return }
+            p.doneBytes = max(p.doneBytes, min(total, base + r.doneBytes))
+            let dt = Date().timeIntervalSince(started)
+            p.bytesPerSecond = dt > 0.2 ? Double(p.doneBytes) / dt : 0
+            p.verifying = false
+        case .converting:
+            p.phase = .converting; p.verifying = false; p.bytesPerSecond = 0
+            p.doneBytes = max(0, min(r.doneBytes, r.totalBytes)); p.totalBytes = r.totalBytes
+        }
+        activities[rowId] = .downloading(p)
+    }
+
+    private func report(_ rowId: String, _ v: Variant, done: Int64, total: Int64, rate: Double) {
+        guard case .downloading(var p)? = activities[rowId], p.phase == .downloading else { return }
         p.doneBytes = max(p.doneBytes, done); p.bytesPerSecond = rate; p.verifying = p.doneBytes >= total && total > 0
         activities[rowId] = .downloading(p)
     }
@@ -478,7 +590,7 @@ public final class AppModels {
         }
         removalPrompt = RemovalPrompt(rowId: rowId, title: row.title, variant: v, stillUsedBy: users, bytesFreed: freed,
                                       keptSharedBytes: kept, queuedJobs: jobsUsing(row.modelIds),
-                                      downloadBytes: row.sizes[v] ?? 0)
+                                      downloadBytes: row.downloadSizes[v] ?? row.sizes[v] ?? 0)
     }
 
     public func cancelRemoval() { removalPrompt = nil }

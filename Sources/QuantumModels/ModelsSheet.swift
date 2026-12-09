@@ -47,6 +47,7 @@ public struct ModelsSheet: View {
             }
         }
         .frame(width: Self.width)
+        .background(GeometryReader { Color.clear.preference(key: SheetMetricsKey.self, value: SheetMetrics(sheet: $0.frame(in: .global))) })
         .background(UnevenRoundedRectangle(bottomLeadingRadius: Theme.radiusXl, bottomTrailingRadius: Theme.radiusXl).fill(Theme.panel))
         .overlay(UnevenRoundedRectangle(bottomLeadingRadius: Theme.radiusXl, bottomTrailingRadius: Theme.radiusXl)
             .strokeBorder(Theme.line, lineWidth: 1))
@@ -64,18 +65,41 @@ private struct HeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// A scroll view as tall as its content up to `limit` (the sheet hugs its rows, like the mockup), scrolling beyond.
+/// What the sheet measured of itself, in window coordinates (`.global`). Read by the layout tests: the sheet never draws
+/// wider than `ModelsSheet.width` and its footer stays inside the host.
+struct SheetMetrics: Equatable {
+    /// Width the scrolled content asked for (above `ModelsSheet.width` = something refuses to shrink and gets clipped).
+    var contentWidth: CGFloat = 0
+    var footer: CGRect = .zero
+    var sheet: CGRect = .zero
+}
+
+struct SheetMetricsKey: PreferenceKey {
+    static let defaultValue = SheetMetrics()
+    static func reduce(value: inout SheetMetrics, nextValue: () -> SheetMetrics) {
+        let n = nextValue()
+        value.contentWidth = max(value.contentWidth, n.contentWidth)
+        if n.footer != .zero { value.footer = n.footer }
+        if n.sheet != .zero { value.sheet = n.sheet }
+    }
+}
+
+/// A scroll view as tall as its content (the sheet hugs its rows, like the mockup) up to `limit` and up to the height the
+/// host leaves: header and footer keep their size, this part shrinks and scrolls.
 private struct HuggingScroll<Content: View>: View {
     let limit: CGFloat
     @ViewBuilder var content: Content
     @State private var height: CGFloat = 0
     var body: some View {
         ScrollView {
-            content.background(GeometryReader { Color.clear.preference(key: HeightKey.self, value: $0.size.height) })
+            content.background(GeometryReader {
+                Color.clear.preference(key: HeightKey.self, value: $0.size.height)
+                    .preference(key: SheetMetricsKey.self, value: SheetMetrics(contentWidth: $0.size.width))
+            })
         }
         .onPreferenceChange(HeightKey.self) { height = $0 }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(height: height == 0 ? nil : min(height, limit))
+        .frame(minHeight: 0, maxHeight: height == 0 ? nil : min(height, limit))
     }
 }
 
@@ -165,7 +189,7 @@ private struct ListStep: View {
                 }
                 .padding(.horizontal, Theme.s4).padding(.bottom, Theme.s3)
             }
-            footer
+            footer.background(GeometryReader { Color.clear.preference(key: SheetMetricsKey.self, value: SheetMetrics(footer: $0.frame(in: .global))) })
         }
     }
 
@@ -189,7 +213,7 @@ private struct ListStep: View {
                  + Text(" used by \(models.app.name) · ")
                  + Text(ModelsFormat.bytes(models.effectiveFreeBytes)).foregroundColor(Theme.muted).fontWeight(.medium)
                  + Text(" free on \(models.effectiveVolumeName)"))
-                    .font(Theme.fontXS()).foregroundStyle(Theme.faint)
+                    .font(Theme.fontXS()).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail)
                 Text("Quantum store · \(models.storePath)").font(Theme.mono).foregroundStyle(Theme.faint)
                     .lineLimit(1).truncationMode(.middle)
             }
@@ -198,12 +222,12 @@ private struct ListStep: View {
                 Button(action: openPortal) {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.up.forward.app").font(Theme.icon(Theme.iconS))
-                        Text("Manage all models in Quantum Portal").font(Theme.fontSM())
+                        Text("Manage all models in Quantum Portal").font(Theme.fontSM()).lineLimit(1)
                     }.foregroundStyle(Theme.accent)
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).layoutPriority(1)
             }
             Button("Done", action: onDone).buttonStyle(QButtonStyle(kind: .normal)).padding(.leading, Theme.s2)
-                .keyboardShortcut(.defaultAction)
+                .keyboardShortcut(.defaultAction).fixedSize().layoutPriority(2)
         }
         .padding(.horizontal, Theme.s4).padding(.vertical, Theme.s3)
         .overlay(alignment: .top) { Rectangle().fill(Theme.lineSoft).frame(height: 1) }
@@ -243,8 +267,9 @@ private struct ModelRowView: View {
             HStack(alignment: .center, spacing: Theme.s3) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: Theme.s2) {
-                        Text(row.title).font(Theme.fontMD(.semibold)).foregroundStyle(Theme.text).lineLimit(1).fixedSize().frame(minHeight: 20)
-                        if let role = row.role { Text(role).font(Theme.fontXS()).foregroundStyle(Theme.faint).lineLimit(1) }
+                        Text(row.title).font(Theme.fontMD(.semibold)).foregroundStyle(Theme.text).lineLimit(1).truncationMode(.tail)
+                            .frame(minHeight: 20).layoutPriority(1)
+                        if let role = row.role { Text(role).font(Theme.fontXS()).foregroundStyle(Theme.faint).lineLimit(1).truncationMode(.tail) }
                     }
                     QFlowLayout(spacing: 6) { tags }
                 }
@@ -267,7 +292,7 @@ private struct ModelRowView: View {
     }
 
     @ViewBuilder var tags: some View {
-        ForEach(row.licenseNames, id: \.self) { QTag($0, icon: "doc.text") }
+        ForEach(row.licenseNames, id: \.self) { QTag($0, icon: "doc.text", truncate: true) }
         if row.isRequired { QTag("Always needed") }
         if !row.isFixed, row.recommended == chosen, row.installedVariant != chosen, row.variants.count > 1 { QTag("Recommended for this Mac", style: .acc, icon: "star.fill") }
         ForEach(row.alsoUsedBy) { a in AlsoChip(app: a) }
@@ -347,12 +372,17 @@ private struct ModelRowView: View {
                     QProgressBar(fraction: d.fraction)
                     Text("\(ModelsFormat.bytes(d.doneBytes)) / \(ModelsFormat.bytes(d.totalBytes))").font(Theme.mono).foregroundStyle(Theme.muted)
                 }
-                HStack(spacing: 4) {
-                    Text("Downloading \(d.variant.rawValue) ·")
-                    Text("\(Int((d.bytesPerSecond / 1e6).rounded())) MB/s").font(Theme.mono)
-                    Text("· \(d.secondsLeft.map { "about \($0) s left" } ?? "…"), then each file is checked (SHA-256)")
-                }.font(Theme.fontXS()).foregroundStyle(Theme.muted)
-                QHint("You can close this sheet: the download continues and shows in the status bar. Cancel keeps what was downloaded; Get resumes there.")
+                if d.phase == .converting {
+                    Text("Converting \(d.variant.rawValue) on this Mac…").font(Theme.fontXS()).foregroundStyle(Theme.muted)
+                    QHint("You can close this sheet: the conversion continues and shows in the status bar. Cancel stops it; Get starts it again.")
+                } else {
+                    HStack(spacing: 4) {
+                        Text("Downloading \(d.variant.rawValue) ·")
+                        Text("\(Int((d.bytesPerSecond / 1e6).rounded())) MB/s").font(Theme.mono)
+                        Text("· \(d.secondsLeft.map { "about \($0) s left" } ?? "…")\(row.isLocalConversion ? ", then it is converted on this Mac" : ", then each file is checked (SHA-256)")")
+                    }.font(Theme.fontXS()).foregroundStyle(Theme.muted)
+                    QHint("You can close this sheet: the download continues and shows in the status bar. Cancel keeps what was downloaded; Get resumes there.")
+                }
             }
         } else if case .issue(let issue)? = activity {
             issueBanner(issue)
@@ -381,7 +411,8 @@ private struct ModelRowView: View {
             Banner(kind: .warn, symbol: "exclamationmark.triangle", strong: "No shared variant.",
                    rest: "The parts of \(row.title) offer different variants; the catalogue needs fixing.", compact: true)
         case .failed(let m):
-            Banner(kind: .down, symbol: "exclamationmark.triangle", strong: "Download failed.", rest: m, compact: true)
+            Banner(kind: .down, symbol: "exclamationmark.triangle", strong: row.isLocalConversion ? "Conversion failed." : "Download failed.",
+                   rest: row.isLocalConversion ? m + " Get tries again." : m, compact: true)
         }
     }
 }
@@ -502,7 +533,12 @@ private struct LicenseStep: View {
                 .padding(.horizontal, Theme.s4).padding(.bottom, Theme.s3)
             }
             HStack(spacing: Theme.s2) {
-                if let row, let size = row.sizes[chosen] {
+                if let row, row.isLocalConversion, let size = row.sizes[chosen] {
+                    (Text(ModelsFormat.bytes(row.downloadSizes[chosen] ?? 0)).foregroundColor(Theme.muted).fontWeight(.medium) + Text(" download, ")
+                     + Text(ModelsFormat.bytes(size)).foregroundColor(Theme.muted).fontWeight(.medium) + Text(" converted · ")
+                     + Text(ModelsFormat.bytes(models.effectiveFreeBytes)).foregroundColor(Theme.muted).fontWeight(.medium)
+                     + Text(" free on \(models.effectiveVolumeName)")).font(Theme.fontXS()).foregroundStyle(Theme.faint)
+                } else if let row, let size = row.sizes[chosen] {
                     (Text(ModelsFormat.bytes(size)).foregroundColor(Theme.muted).fontWeight(.medium) + Text(" download · ")
                      + Text(ModelsFormat.bytes(models.effectiveFreeBytes)).foregroundColor(Theme.muted).fontWeight(.medium)
                      + Text(" free on \(models.effectiveVolumeName)")).font(Theme.fontXS()).foregroundStyle(Theme.faint)

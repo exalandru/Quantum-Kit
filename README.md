@@ -12,6 +12,58 @@ The normative format is specified in
 `$QUANTUM_DEV_DATA/Projects/Quantum-Suite/Quantum Portal/docs/specs/model-store-format.md` (Quantum Portal repo,
 `docs/specs/model-store-format.md`).
 
+## Models your app converts itself (`local-conversion`)
+
+Some models have no download: the app produces them on the user's Mac from a published model (ADR 0006: H3-Image,
+Anima). The app still lists them in `quantum-requirements.json` and the shared Models sheet drives them (license
+step, progress, Cancel, retry, Remove). Two parts:
+
+1. **Requirements** — an ordinary entry. No marker: a model id that has a registered converter is a conversion row.
+   Presentation fields (`section`, `group`, `role`, …) work as for any row. A requirement whose id is neither in the
+   catalogue nor registered shows "Not in the model catalogue".
+2. **A `LocalConverter`** registered per model id with `AppModels(…, localConverters: [...])`. It supplies the row
+   (name, license, sizes, variants), the catalogue models it needs first (`from` components), and `install`. QuantumKit
+   runs: license click-through (recorded as `licenseAcceptedAt`) → `from` dependencies through the normal catalogue
+   install (skipped when already installed) → your `install` → check that the model is registered. Cancel, failure,
+   Retry (Get again), Remove, leases, GC and `acquire` then treat the result like any installed model.
+
+```swift
+struct H3Converter: LocalConverter {
+    let modelId = "minimax-h3-image"
+    let displayName = "MiniMax H3-Image"
+    let license = CatalogueLicense(id: "minimax-community", name: "MiniMax Community License",
+                                   acceptance: .clickThrough, label: "Not licensed in the EU, UK, KR, US")
+    let licenseURL = URL(string: "https://huggingface.co/MiniMaxAI/MiniMax-H3-Image/blob/main/LICENSE")
+    let variants: [Variant] = [.q8, .q6, .q4]
+
+    func downloadBytes(for v: Variant) -> Int64 { 61_000_000_000 }          // shown, space check, progress total
+    func producedBytes(for v: Variant) -> Int64 { v == .q8 ? 33_000_000_000 : 25_000_000_000 }
+    func dependencies(for v: Variant) -> [LocalConversionDependency] {      // `from` sources, installed first
+        [.init(modelId: "qwen3-vl-32b-te", variant: v)]
+    }
+
+    func install(variant: Variant, progress: @escaping @Sendable (ConversionProgress) -> Void,
+                 context: LocalConversionContext) async throws {
+        // 1. download the source (report .downloading bytes), checking `try context.checkCancellation()` as you go
+        // 2. convert; write every produced file through `context.makeWriter()` (a file in the store's tmp/);
+        //    report `.converting` with done/total so the row says "Converting…"
+        // 3. build the `local-conversion` ModelManifest (`from` components copy file entries of the dependency)
+        let manifest: ModelManifest = …
+        let files: [String: VerifiedFile] = …          // logical path → writer.finish()
+        try await context.register(manifest: manifest, files: files)   // = ModelStore.registerLocalConversion
+    }
+}
+
+let models = AppModels(app: .qis, requirements: requirements, store: store, transport: transport,
+                       localConverters: [H3Converter()])
+```
+
+Rules: `install` must end in `context.register` (otherwise the row fails with "finished without registering"); it
+runs on cancellation by task cancellation (throw `CancellationError`); files from `makeWriter()` that were not
+published are deleted when the run ends, so a cancelled or failed conversion leaves `tmp/` clean. A dependency with a
+click-through license that was never accepted fails the row with a message asking to get it from the list first.
+A converter wins over a catalogue entry with the same id.
+
 ## Tests
 
 Always run the suite through the guarded runner (memory ceiling and descendant-tree kill); never

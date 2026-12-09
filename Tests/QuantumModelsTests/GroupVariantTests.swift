@@ -4,7 +4,7 @@ import QuantumStore
 @testable import QuantumModels
 
 /// K1 gap 2: a group row's members install at their own variant (Heart-like fixture: one q8/q6/q4 member + one native member).
-// An extension of AppModelsTests so these run serialized with it (they share `freeBox`).
+// An extension of AppModelsTests so these run serialized with it (they share the fixtures).
 extension AppModelsTests {
     static let heartApache = License(id: "apache", name: "Apache-2.0", acceptance: .none, contentFilter: .none)
 
@@ -79,7 +79,7 @@ extension AppModelsTests {
     @Test func missingBytesOnlyCountWhatIsNotYetInstalled() async throws {
         let env = try await makeHeart(); defer { env.cleanup() }
         try await env.installForOtherApp("heart-tok", .native, app: "com.exalandru.portal")
-        freeBox.value = 150_000
+        env.free.value = 150_000
         await env.models.reload()
         env.models.select("Heart", .q6)
         env.models.get("Heart")
