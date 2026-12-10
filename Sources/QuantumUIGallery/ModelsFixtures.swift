@@ -127,7 +127,7 @@ enum ModelsFixtures {
             hfGate: { $0.modelId == "ltx-2.5" })
         await models.start()
         let preview = PreviewOverrides(usedBytes: isLicense ? 0 : (state == .removeLast ? 11_460_000_000 : 4_160_000_000), freeBytes: 1_210_000_000_000,
-                                       volumeName: "Assets", storePath: "$QUANTUM_DEV_DATA/QuantumStore")
+                                       volumeName: "Media", storePath: "/Volumes/Media/QuantumStore")
         models.preview = preview
         switch state {
         case .list: break

@@ -1,16 +1,5 @@
 import Foundation
 
-/// Production store root: the App Group container (ADR 0001). Tests must never call this (it creates
-/// the container in the user's Library); `ModelStore` takes an injected root.
-public enum StoreLocation {
-    public static func appGroup(_ groupID: String) throws -> URL {
-        guard let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) else {
-            throw StoreError.noAppGroup(groupID)
-        }
-        return url
-    }
-}
-
 /// Fetches the catalogue (spec §3) and persists it with rollback protection (spec §4.1).
 public struct CatalogueClient: Sendable {
     public static let maxBytes = 16 * 1024 * 1024
