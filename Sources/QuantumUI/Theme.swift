@@ -44,7 +44,7 @@ public enum Theme {
     public static let suiteQU = Color(hex: 0xa78bfa)
     public static let suiteQFM = Color(hex: 0xf472b6)
     public static let suiteQMC = Color(hex: 0xfbbf24)
-    public static let suiteQME = Color(hex: 0xfb923c)
+    public static let suiteQME = Color(hex: 0x4ade80)
     public static let suiteShared = Color(hex: 0x4ade80)
     /// Colour of an app (`qis`, `qu`, …) or of `shared`; `Theme.faint` for an unknown id.
     public static func suite(_ id: String) -> Color {
