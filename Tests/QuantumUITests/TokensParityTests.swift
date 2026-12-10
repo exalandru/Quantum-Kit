@@ -17,7 +17,7 @@ struct TokensParityTests {
         "sheet-backdrop": Theme.sheetBackdrop, "mask": Theme.mask, "on-accent": Theme.onAccent,
         "window": Theme.window, "window-border": Theme.windowBorder,
         "c-qis": Theme.suite("qis"), "c-qu": Theme.suite("qu"),
-        "c-qfm": Theme.suite("qfm"), "c-qmc": Theme.suite("qmc"), "c-qme": Theme.suite("qme"),
+        "c-qmc": Theme.suite("qmc"), "c-qme": Theme.suite("qme"),
         "c-shared": Theme.suite("shared"),
     ]
     static let sizes: [String: CGFloat] = [

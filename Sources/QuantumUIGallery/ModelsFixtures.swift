@@ -107,7 +107,7 @@ enum ModelsFixtures {
             _ = try await store.install(entry: e, variant: v, app: app, minRelease: 1, transport: transport, acceptLicense: yes)
         }
         let isLicense = state == .license
-        let appKey = isLicense ? SuiteApp.qfm.bundleId : SuiteApp.qu.bundleId
+        let appKey = isLicense ? SuiteApp.qis.bundleId : SuiteApp.qu.bundleId
         if !isLicense {
             try await install("realesr-general-x4v3", .native, app: appKey)
             try await install("realesr-general-wdn-x4v3", .native, app: appKey)
@@ -116,7 +116,7 @@ enum ModelsFixtures {
             if state == .removeLast { try await install("seedvr2-7b-sharp", .q6, app: appKey) }
         }
         let models = AppModels(
-            app: isLicense ? .qfm : .qu,
+            app: isLicense ? .qis : .qu,
             requirements: isLicense
                 ? AppRequirements(models: [AppRequirement(modelId: "ltx-2.5", minRelease: 1, defaultVariant: .q6, optional: true, section: "LTX", role: "Video generation")])
                 : requirements(),

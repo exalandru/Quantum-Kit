@@ -330,8 +330,8 @@ struct Env {
 
 @Suite struct SuiteAppTests {
     @Test func lookupAcceptsIdAndBundleId() {
-        #expect(SuiteApp.lookup("qu") == .qu && SuiteApp.lookup("qvu") == nil && SuiteApp.lookup("com.exalandru.qfm") == .qfm && SuiteApp.lookup("com.exalandru.portal") == nil)
-        #expect(SuiteApp.all.map(\.id) == ["qis", "qu", "qfm", "qmc", "qme"])
+        #expect(SuiteApp.lookup("qu") == .qu && SuiteApp.lookup("qvu") == nil && SuiteApp.lookup("com.exalandru.qmc") == .qmc && SuiteApp.lookup("com.exalandru.qfm") == nil && SuiteApp.lookup("com.exalandru.portal") == nil)
+        #expect(SuiteApp.all.map(\.id) == ["qis", "qu", "qmc", "qme"])
     }
     @Test func everySuiteAppHasAnIcon() {
         for a in SuiteApp.all { #expect(a.icon != nil, "missing icon for \(a.id)") }

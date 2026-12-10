@@ -42,7 +42,6 @@ public enum Theme {
     // Per-app colours of the suite (storage bar, legend). Mirrored by `--c-*` in tokens.css.
     public static let suiteQIS = Color(hex: 0x5eb8ff)
     public static let suiteQU = Color(hex: 0xa78bfa)
-    public static let suiteQFM = Color(hex: 0xf472b6)
     public static let suiteQMC = Color(hex: 0xfbbf24)
     public static let suiteQME = Color(hex: 0x4ade80)
     public static let suiteShared = Color(hex: 0x4ade80)
@@ -51,7 +50,6 @@ public enum Theme {
         switch id {
         case "qis": return suiteQIS
         case "qu": return suiteQU
-        case "qfm": return suiteQFM
         case "qmc": return suiteQMC
         case "qme": return suiteQME
         case "shared": return suiteShared

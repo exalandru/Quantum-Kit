@@ -184,7 +184,7 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
         #expect(try StoreInfo.decode(from: spec).blobRootBookmark == nil)
 
         let installs = Installs(
-            requirements: [InstallRequirement(app: "com.exalandru.qfm", modelId: "ltx-2.5", variant: .q6, minRelease: 3)],
+            requirements: [InstallRequirement(app: "com.exalandru.qis", modelId: "ltx-2.5", variant: .q6, minRelease: 3)],
             installed: [InstalledModel(modelId: "ltx-2.5", variant: .q6, release: 3, manifestSha256: GoldenFixtureTests.vectors[0].sha,
                                        origin: .published, licenseAcceptedAt: "2026-12-20T10:10:00Z",
                                        installedAt: "2026-12-20T10:20:00Z")])
