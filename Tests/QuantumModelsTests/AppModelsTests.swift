@@ -329,6 +329,11 @@ struct Env {
 }
 
 @Suite struct SuiteAppTests {
+    @Test func websiteIsTheAppsPageOnExalandruCom() {
+        #expect(SuiteApp.qu.website.absoluteString == "https://www.exalandru.com/quantum-upscaler")
+        #expect(SuiteApp.all.allSatisfy { $0.website.absoluteString.hasPrefix("https://www.exalandru.com/quantum-") })
+    }
+
     @Test func lookupAcceptsIdAndBundleId() {
         #expect(SuiteApp.lookup("qu") == .qu && SuiteApp.lookup("qvu") == nil && SuiteApp.lookup("com.exalandru.qmc") == .qmc && SuiteApp.lookup("com.exalandru.qfm") == nil && SuiteApp.lookup("com.exalandru.portal") == nil)
         #expect(SuiteApp.all.map(\.id) == ["qis", "qu", "qmc", "qme"])
