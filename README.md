@@ -5,11 +5,16 @@ Shared Swift package of the Quantum suite.
 ## Products
 
 - **QuantumStore** — client library of the shared model store: manifest / catalogue / installs /
-  store formats, canonical JSON and (in later steps) the on-disk store, installer, resolver and GC.
-  Zero external dependencies (Foundation, CryptoKit).
+  store formats, canonical JSON, the on-disk store (`ModelStore`: lock, leases, blob relocation), the installer
+  (`install`), the resolver (`resolve`), garbage collection (`collectGarbage`), `verify`, the catalogue client and
+  the Hugging Face transport. Zero external dependencies (Foundation, CryptoKit, Darwin).
+- **QuantumUI** — the suite design system: `Theme` (colours, spacing, radii, sizes), the `Q*` components and
+  `Resources/tokens.css`, the same tokens for HTML mockups (`TokensParityTests` keeps the two equal).
+- **QuantumModels** — the shared in-app Models sheet (`ModelsSheet`, `AppModels`), `LocalConverter`, model
+  operations used by the Portal, the Hugging Face token store, and `SuiteApp` (ids, colours, icons of the suite apps).
 
 The normative format is specified in
-`$QUANTUM_DEV_DATA/Projects/Quantum-Suite/Quantum Portal/docs/specs/model-store-format.md` (Quantum Portal repo,
+`$QUANTUM_DEV_DATA/Projects/Quantum-Suite/QuantumPortal/docs/specs/model-store-format.md` (Quantum Portal repo,
 `docs/specs/model-store-format.md`).
 
 ## Models your app converts itself (`local-conversion`)
@@ -39,7 +44,7 @@ struct H3Converter: LocalConverter {
     func downloadBytes(for v: Variant) -> Int64 { 61_000_000_000 }          // shown, space check, progress total
     func producedBytes(for v: Variant) -> Int64 { v == .q8 ? 33_000_000_000 : 25_000_000_000 }
     func dependencies(for v: Variant) -> [LocalConversionDependency] {      // `from` sources, installed first
-        [.init(modelId: "qwen3-vl-32b-te", variant: v)]
+        [.init(modelId: "qwen3-vl-32b-text-encoder", variant: v)]
     }
 
     func install(variant: Variant, progress: @escaping @Sendable (ConversionProgress) -> Void,
