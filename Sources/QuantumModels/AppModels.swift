@@ -379,10 +379,10 @@ public final class AppModels {
               let manifest = try? ModelManifest.decode(from: mBytes),
               let file = manifest.license.file, let aux = manifest.files[file], let remote = aux.remote, let src = manifest.source,
               let url = try? HuggingFaceURL.resolve(repo: src.repo, revision: src.revision, path: remote),
-              let data = try? await fetchBounded(url, limit: min(aux.bytes, 512 * 1024), transport: transport),
+              let data = try? await fetchBounded(url, limit: min(aux.bytes, LicenseText.maxBytes), transport: transport),
               CanonicalJSON.sha256Hex(data) == aux.sha256 || Int64(data.count) < aux.bytes
         else { return nil }
-        return String(decoding: data, as: UTF8.self)
+        return LicenseText.readable(data)
     }
 
     private nonisolated static func fetchBounded(_ url: URL, limit: Int64, transport: any BlobTransport) async throws -> Data {
