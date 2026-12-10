@@ -5,10 +5,10 @@ public enum StoreLocation {
     /// Environment variable that overrides the store root.
     public static let environmentKey = "QP_STORE_ROOT"
     /// Per-user default root, relative to the home directory.
-    public static let defaultRelativePath = "Library/Application Support/Quantum Suite/Store"
+    public static let defaultRelativePath = "Library/Application Support/com.exalandru.common"
 
     /// The store root every suite process uses: `QP_STORE_ROOT` when set and non-empty, otherwise
-    /// `<home>/Library/Application Support/Quantum Suite/Store`. Pure: creates nothing on disk and never
+    /// `<home>/Library/Application Support/com.exalandru.common`. Pure: creates nothing on disk and never
     /// touches the App Group (opening the store creates the directory).
     public static func resolve(environment: [String: String] = ProcessInfo.processInfo.environment,
                                home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {

@@ -11,10 +11,10 @@ import QuantumStore
     }
 
     @Test func emptyOrAbsentEnvironmentUsesPerUserPath() {
-        let expected = home.appendingPathComponent("Library/Application Support/Quantum Suite/Store").path
+        let expected = home.appendingPathComponent("Library/Application Support/com.exalandru.common").path
         #expect(StoreLocation.resolve(environment: [:], home: home).path == expected)
         #expect(StoreLocation.resolve(environment: [StoreLocation.environmentKey: ""], home: home).path == expected)
-        #expect(StoreLocation.defaultRelativePath == "Library/Application Support/Quantum Suite/Store")
+        #expect(StoreLocation.defaultRelativePath == "Library/Application Support/com.exalandru.common")
         #expect(!expected.contains("/Volumes/"))
     }
 
