@@ -100,8 +100,8 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
 
 @Suite struct GoldenFixtureTests {
     static let vectors: [(name: String, sha: String)] = [
-        ("ltx-2.5-q6", "d0f6ee605ecd3df0b3413b7761fc518b070ab33f614164df56d099bb03782c6a"),
-        ("minimax-h3-q8-local", "230ef9e4f1c48edcf82d1c7e2d07572d2a142fb1cc55614ad69a57b265fdbf27"),
+        ("ltx-2.5-q6", "5454891f2d83e739bbdb8cb20bd7d74ff8ead38c6aee5e5a6ede02cc56c878b2"),
+        ("minimax-h3-q8-local", "b1bc93ef9ede2ee870b7ebdcd60f93a5e65e25c05bbe2d0f59cf503f1e7dafc4"),
         ("catalog", "52c06fb762c0f6d7859084eeeec8fadec0e65e846ee4b191d2d5afe496f8f415"),
     ]
 
@@ -352,6 +352,51 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
             var m = try Fixture.ltx(); m.source!.revision = bad
             expectError(.invalidSourceRevision(bad)) { try m.validate() }
         }
+    }
+
+    @Test func provenanceSourcesAreValidated() throws {
+        var empty = try Fixture.ltx(); empty.provenance.sources = []
+        expectError(.missingProvenanceSources) { try empty.validate() }
+
+        for bad in ["main", String(repeating: "a", count: 39), String(repeating: "A", count: 40)] {
+            var m = try Fixture.ltx(); m.provenance.sources[0].revision = bad
+            expectError(.invalidProvenanceSource(repo: "Lightricks/LTX-2.5", revision: bad)) { try m.validate() }
+        }
+        var noRepo = try Fixture.ltx(); noRepo.provenance.sources[0].repo = ""
+        expectError(.invalidProvenanceSource(repo: "", revision: noRepo.provenance.sources[0].revision)) { try noRepo.validate() }
+
+        var dup = try Fixture.ltx(); dup.provenance.sources.append(dup.provenance.sources[0])
+        expectError(.duplicateProvenanceSource(repo: "Lightricks/LTX-2.5",
+                                               revision: "69ecadd4932572caf956135d41cbcdbd697aa442")) { try dup.validate() }
+
+        // Same repo at two revisions, or two repos at one revision, are distinct pairs.
+        var ok = try Fixture.ltx()
+        ok.provenance.sources.append(ProvenanceSource(repo: "Lightricks/LTX-2.5", revision: String(repeating: "b", count: 40)))
+        try ok.validate()
+    }
+
+    @Test func provenanceSourcesRoundTripWithRoles() throws {
+        let m = try Fixture.ltx()
+        #expect(m.provenance.sources.count == 2)
+        #expect(m.provenance.sources.map(\.role) == ["transformer", "tokenizer"])
+        let back = try ModelManifest.decode(from: m.canonicalData)
+        #expect(back.provenance.sources == m.provenance.sources)
+        // A source without a role encodes no `role` key.
+        let h3 = try Fixture.local()
+        #expect(h3.provenance.sources[0].role == nil)
+        let text = String(decoding: try h3.canonicalData, as: UTF8.self)
+        #expect(text.contains("\"sources\":[{\"repo\":\"MiniMaxAI/MiniMax-H3-Image\",\"revision\":\"8ced6006a1b2c3d4e5f60718293a4b5c6d7e8f90\"}]"))
+    }
+
+    @Test func legacySingleSourceProvenanceIsRefused() throws {
+        // `sourceRepo` / `sourceRevision` are gone: no alias, no fallback decoding.
+        var tree = try JSONValue(jsonData: Fixture.data("ltx-2.5-q6.json"))
+        guard case .object(var o) = tree, case .object(var prov)? = o["provenance"] else { Issue.record("shape"); return }
+        prov["sourceRepo"] = .string("Lightricks/LTX-2.5")
+        prov["sourceRevision"] = .string(String(repeating: "a", count: 40))
+        prov["sources"] = nil
+        o["provenance"] = .object(prov); tree = .object(o)
+        #expect(throws: (any Error).self) { _ = try ModelManifest(jsonValue: tree) }
     }
 
     @Test func publishedNonFromFileNeedsRemote() throws {

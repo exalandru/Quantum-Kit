@@ -28,13 +28,23 @@
     ]
   },
   "provenance": {
-    "sourceRepo": "Lightricks/LTX-2.5",
-    "sourceRevision": "69ecadd4932572caf956135d41cbcdbd697aa442",
     "converter": {
       "repo": "exalandru/Quantum-Film-Maker",
       "commit": "3f5a1c9d7b2e4a8806c1d9e7f4b3a2c5d8e6f901"
     },
-    "createdAt": "2026-12-20T10:00:00Z"
+    "createdAt": "2026-12-20T10:00:00Z",
+    "sources": [
+      {
+        "repo": "Lightricks/LTX-2.5",
+        "revision": "69ecadd4932572caf956135d41cbcdbd697aa442",
+        "role": "transformer"
+      },
+      {
+        "repo": "Lightricks/LTX-2.5-Diffusers",
+        "revision": "6c8059af7e66620e0c6bab3237cd591e2fdf61b7",
+        "role": "tokenizer"
+      }
+    ]
   },
   "license": {
     "id": "ltx-2-community",

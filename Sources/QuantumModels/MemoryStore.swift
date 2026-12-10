@@ -126,7 +126,7 @@ public final class MemoryCatalogue: @unchecked Sendable {
                 modelId: modelId, displayName: displayName, variant: spec.variant, release: release, origin: .published,
                 engine: Engine(family: "fake", formatVersion: 1, predicateVersion: 1),
                 quantization: spec.variant == .native ? nil : Quantization(recipe: "r", bits: 6, groupSize: 64, componentPrecision: [:]),
-                provenance: Provenance(sourceRepo: "org/upstream", sourceRevision: Self.revision, createdAt: "2026-12-01T00:00:00Z"),
+                provenance: Provenance(sources: [ProvenanceSource(repo: "org/upstream", revision: Self.revision)], createdAt: "2026-12-01T00:00:00Z"),
                 license: license, source: SourcePin(repo: Self.repo, revision: Self.revision), requires: Requires(storeClient: 1),
                 components: components, files: aux, totalBytes: total)
             try manifest.validate()

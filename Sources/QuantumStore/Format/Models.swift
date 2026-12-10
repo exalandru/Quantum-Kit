@@ -100,14 +100,24 @@ public struct Converter: Codable, Sendable, Hashable {
     public init(repo: String, commit: String) { self.repo = repo; self.commit = commit }
 }
 
+/// One upstream repository a model was built from, pinned to a commit (spec §2.2 `provenance.sources[]`).
+public struct ProvenanceSource: Codable, Sendable, Hashable {
+    public var repo: String
+    public var revision: String
+    /// Free text: what this source contributes (`transformer`, `style: retroanime`, …).
+    public var role: String?
+    public init(repo: String, revision: String, role: String? = nil) {
+        self.repo = repo; self.revision = revision; self.role = role
+    }
+}
+
 public struct Provenance: Codable, Sendable, Hashable {
-    public var sourceRepo: String
-    public var sourceRevision: String
+    /// Every upstream repo the model is built from; non-empty, unique by (repo, revision).
+    public var sources: [ProvenanceSource]
     public var converter: Converter?
     public var createdAt: String
-    public init(sourceRepo: String, sourceRevision: String, converter: Converter? = nil, createdAt: String) {
-        self.sourceRepo = sourceRepo; self.sourceRevision = sourceRevision
-        self.converter = converter; self.createdAt = createdAt
+    public init(sources: [ProvenanceSource], converter: Converter? = nil, createdAt: String) {
+        self.sources = sources; self.converter = converter; self.createdAt = createdAt
     }
 }
 

@@ -15,6 +15,9 @@ public enum FormatError: Error, Equatable, Sendable {
     case missingSource(origin: Origin)
     case unexpectedSource(origin: Origin)
     case invalidSourceRevision(String)
+    case missingProvenanceSources
+    case invalidProvenanceSource(repo: String, revision: String)
+    case duplicateProvenanceSource(repo: String, revision: String)
     case missingRemote(path: String)
     case unexpectedRemote(path: String)
     case fromNotAllowed(component: String, origin: Origin)

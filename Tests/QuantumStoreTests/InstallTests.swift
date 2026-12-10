@@ -148,7 +148,7 @@ func build(modelId: String = "fake-model", release: Int = 1, variants: [VariantS
             modelId: modelId, displayName: "Fake Model", variant: spec.variant, release: release, origin: .published,
             engine: Engine(family: "fake", formatVersion: 1, predicateVersion: 1),
             quantization: Quantization(recipe: "r", bits: 6, groupSize: 64, componentPrecision: [:]),
-            provenance: Provenance(sourceRepo: "org/upstream", sourceRevision: testRevision, createdAt: "2026-12-01T00:00:00Z"),
+            provenance: Provenance(sources: [ProvenanceSource(repo: "org/upstream", revision: testRevision)], createdAt: "2026-12-01T00:00:00Z"),
             license: License(id: spec.licenseId, name: "Fake license", acceptance: spec.acceptance, contentFilter: .none),
             source: SourcePin(repo: testRepo, revision: testRevision), requires: Requires(storeClient: 1),
             components: components, files: aux, totalBytes: total)

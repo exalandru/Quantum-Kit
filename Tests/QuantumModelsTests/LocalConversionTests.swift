@@ -61,7 +61,7 @@ struct FakeConverter: LocalConverter {
             modelId: modelId, displayName: displayName, variant: variant, release: 1, origin: .localConversion,
             engine: Engine(family: "fake", formatVersion: 1, predicateVersion: 1),
             quantization: Quantization(recipe: "r", bits: 8, groupSize: 64, componentPrecision: [:]),
-            provenance: Provenance(sourceRepo: "org/upstream", sourceRevision: MemoryCatalogue.revision, createdAt: "2026-12-05T00:00:00Z"),
+            provenance: Provenance(sources: [ProvenanceSource(repo: "org/upstream", revision: MemoryCatalogue.revision)], createdAt: "2026-12-05T00:00:00Z"),
             license: License(id: license.id, name: license.name ?? license.id, acceptance: license.acceptance, contentFilter: .none),
             requires: Requires(storeClient: 1),
             components: ["transformer": ComponentManifest(precision: .q8, files: [own]),

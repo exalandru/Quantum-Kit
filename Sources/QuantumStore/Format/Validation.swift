@@ -34,6 +34,18 @@ extension ModelManifest {
             throw FormatError.variantQuantizationMismatch(variant: variant, hasQuantization: quantization != nil)
         }
 
+        // provenance.sources: non-empty, each repo non-empty and revision a 40-hex commit, (repo, revision) unique.
+        guard !provenance.sources.isEmpty else { throw FormatError.missingProvenanceSources }
+        var seenSources = Set<String>()
+        for s in provenance.sources {
+            guard !s.repo.isEmpty, isLowerHex(s.revision, length: 40) else {
+                throw FormatError.invalidProvenanceSource(repo: s.repo, revision: s.revision)
+            }
+            guard seenSources.insert(s.repo + "\u{0}" + s.revision).inserted else {
+                throw FormatError.duplicateProvenanceSource(repo: s.repo, revision: s.revision)
+            }
+        }
+
         // Source rules by origin.
         switch origin {
         case .published, .upstream:
