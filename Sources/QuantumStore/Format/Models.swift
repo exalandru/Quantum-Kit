@@ -8,9 +8,9 @@ public enum Origin: String, Codable, Sendable, CaseIterable {
     case localConversion = "local-conversion"
     case upstream
 }
-/// What a catalogue model is for, the section it is listed under (spec §3.2 `kind`). `text` = text encoders and prompt rewriters.
+/// What a catalogue model is for, the section it is listed under (spec §3.2 `kind`). `text` = text encoders and prompt rewriters, `safety` = safety classifiers (the content filter).
 public enum ModelKind: String, Codable, Sendable, CaseIterable, Hashable {
-    case video, image, upscaler, music, text
+    case video, image, upscaler, music, text, safety
 }
 public enum Precision: String, Codable, Sendable, CaseIterable { case q8, q6, q4, bf16, fp16, fp32, none }
 public enum Acceptance: String, Codable, Sendable, CaseIterable {

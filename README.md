@@ -22,6 +22,15 @@ Shared Swift package of the Quantum suite.
   (`Tests/QuantumSafetyTests/Fixtures/guard-golden.jsonl`) is generated from guard.py by `scripts/gen-guard-golden.py`; when
   `terms.json` changes, copy it from `QuantumStylus/guard/` and regenerate (a test fails otherwise).
 
+- **QuantumContentFilter** (`ContentFilter/`, a package of its own) — the image content classifier of ADR 0008: `ContentClassifier`
+  (`load(from:)`, `score(image:)`, `isFlagged(_:threshold:)`, `videoSampleIndices`/`videoScore`), a port of
+  `Freepik/nsfw_image_detector` (EVA02-B/14 @448) to MLX Swift with Pillow-exact preprocessing. It is the only part of the Kit that
+  links MLX (`mlx-swift` 0.33.0, exact), so it is not a target of the root package: QuantumStore & co. stay dependency-free, and
+  the `QuantumSafety` product (the input guard) keeps linking no MLX (a SwiftPM product links all its targets). Apps add
+  `.package(path: ".../QuantumKit/ContentFilter")`. Tests: run `../scripts/swift-test-guarded.sh` from `ContentFilter/`; golden
+  parity against PyTorch (`scripts/gen-golden.py`, fixtures in `Tests/ContentFilterTests/Fixtures`), weights from the staged store
+  model (`QUANTUM_CF_WEIGHTS`). Details: `build/agents/content-filter/REPORT.md`.
+
 The normative format is specified in
 `$QUANTUM_DEV_DATA/Projects/Quantum-Suite/QuantumPortal/docs/specs/model-store-format.md` (Quantum Portal repo,
 `docs/specs/model-store-format.md`).

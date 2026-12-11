@@ -22,7 +22,7 @@ public protocol LocalConverter: Sendable {
     var licenseText: String? { get }
     /// Model type for browsing (spec §3.1), optional.
     var category: String? { get }
-    /// Section for browsing (spec §3.2 `kind`: video, image, upscaler, music, text), optional.
+    /// Section for browsing (spec §3.2 `kind`: video, image, upscaler, music, text, safety), optional.
     var kind: String? { get }
     /// Variants the converter can produce, in the order the app prefers.
     var variants: [Variant] { get }

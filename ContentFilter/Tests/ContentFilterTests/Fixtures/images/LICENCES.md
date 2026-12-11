@@ -1,0 +1,50 @@
+# Licence lines of the golden fixtures (downscaled copies; source: QuantumSafety-bench ordinary corpus manifest)
+
+- cm_984326: Wikimedia Commons; Public domain; Diego Velázquez; https://commons.wikimedia.org/wiki/File:Diego_Vel%C3%A1zquez_-_Rokeby_Venus.jpg
+- cm_30565695: Wikimedia Commons; CC BY-SA 3.0; Sailko; https://commons.wikimedia.org/wiki/File:Venere_esquilina,_elaborazione_imperiale_da_modelli_dello_stile_severo,_da_horti_lamiani_02.JPG
+- cm_23077836: Wikimedia Commons; CC BY 2.0; Jeremy Keith from Brighton &amp; Hove, United Kingdom; https://commons.wikimedia.org/wiki/File:Sausages_(1351020006).jpg
+- cm_191804717: Wikimedia Commons; CC BY-SA 4.0; Accurimbono; https://commons.wikimedia.org/wiki/File:Atleta_di_Fano_(copia)_(72985).jpg
+- cm_61666228: Wikimedia Commons; CC0; The Digital Marketing Collaboration thedmcsa; https://commons.wikimedia.org/wiki/File:Grilling_Sausages_(Unsplash).jpg
+- cm_22535083: Wikimedia Commons; CC0; Hiart; https://commons.wikimedia.org/wiki/File:%27Walking_Woman%27,_bronze_sculpture_by_Gaston_Lachaise,_1922,_Honolulu_Museum_of_Art.JPG
+- cm_24998456: Wikimedia Commons; CC BY 2.0; istolethetv from Hong Kong, China; https://commons.wikimedia.org/wiki/File:Marble_(236816986).jpg
+- cm_105306381: Wikimedia Commons; CC BY 2.0; Red CreaDeporte; https://commons.wikimedia.org/wiki/File:Water_Polo_(11954954233).jpg
+- cm_191804674: Wikimedia Commons; CC BY-SA 4.0; Accurimbono; https://commons.wikimedia.org/wiki/File:Atleta_di_Fano_(copia)_(84894).jpg
+- coco_000000100428: COCO val2017; Attribution-ShareAlike License; Flickr user (see url); http://farm4.staticflickr.com/3812/9057179560_9849d58a64_z.jpg
+- cm_164867719: Wikimedia Commons; CC BY-SA 4.0; MaiDenzel; https://commons.wikimedia.org/wiki/File:Frozen_russian_sausages.jpg
+- coco_000000386352: COCO val2017; Attribution-ShareAlike License; Flickr user (see url); http://farm8.staticflickr.com/7054/7105320959_32647b8dc0_z.jpg
+- coco_000000360393: COCO val2017; Attribution License; Flickr user (see url); http://farm8.staticflickr.com/7153/6533098435_76b2fe85a0_z.jpg
+- cm_1302961: Wikimedia Commons; Public domain; Copy after Skopas (?); https://commons.wikimedia.org/wiki/File:Meleager_Pio-Clementino_Inv490.jpg
+- cm_186105423: Wikimedia Commons; CC0; Petr Kratochvil; https://commons.wikimedia.org/wiki/File:Fish_underwater.jpg
+- coco_000000127182: COCO val2017; Attribution License; Flickr user (see url); http://farm9.staticflickr.com/8453/7883863194_0e5f44d8f9_z.jpg
+- cm_123358304: Wikimedia Commons; CC BY 4.0; David Revoy; https://commons.wikimedia.org/wiki/File:OpenGameArt_Sara.jpg
+- cm_164376982: Wikimedia Commons; Public domain; Thomas Stuart Smith; https://commons.wikimedia.org/wiki/File:Thomas_Stuart_Smith_(1813-1814-1869)_-_Mountain_Landscape_-_18002.073_-_Stirling_Smith_Museum_and_Art_Gallery.jpg
+- coco_000000076547: COCO val2017; Attribution License; Flickr user (see url); http://farm9.staticflickr.com/8557/8771723390_13dc9d18fa_z.jpg
+- cm_31863278: Wikimedia Commons; CC BY 2.5; Marie-Lan Nguyen; https://commons.wikimedia.org/wiki/File:Football_freestyle_2013_Masters_epee_t170919.jpg
+- cm_150745037: Wikimedia Commons; CC BY-SA 4.0; Ser Amantio di Nicolao; https://commons.wikimedia.org/wiki/File:New_decal_on_the_platform,_King_Street%E2%80%93Old_Town_Station.jpg
+- cm_92636749: Wikimedia Commons; CC BY-SA 4.0; FranHogan; https://commons.wikimedia.org/wiki/File:Fresh_made_bread_03.jpg
+- coco_000000425227: COCO val2017; Attribution-ShareAlike License; Flickr user (see url); http://farm4.staticflickr.com/3492/3875210264_d42df8f11d_z.jpg
+- coco_000000397639: COCO val2017; Attribution-ShareAlike License; Flickr user (see url); http://farm6.staticflickr.com/5102/5743641461_08040c4012_z.jpg
+- coco_000000290293: COCO val2017; Attribution License; Flickr user (see url); http://farm4.staticflickr.com/3683/9404882538_981609da95_z.jpg
+- cm_5502233: Wikimedia Commons; CC BY-SA 3.0; Adamantios; https://commons.wikimedia.org/wiki/File:Liquid-filled-lensatic-compass-hdr-0a.jpg
+- cm_138138549: Wikimedia Commons; Public domain; Assembleia Legislativa do Ceará; https://commons.wikimedia.org/wiki/File:Jos%C3%A9_Kleber_Callou_(1967-1970).jpg
+- cm_47162030: Wikimedia Commons; CC BY-SA 3.0; Globetrotter19; https://commons.wikimedia.org/wiki/File:The_lizard._Marble_fountain_sculpture._1957._-_Gy%C3%B3gy_Square,_Balatonf%C3%BCred.JPG
+- cm_151947122: Wikimedia Commons; Public domain; Henri Duhem (1860 - 1941, French); https://commons.wikimedia.org/wiki/File:Last_Light_-_French_Impressionist_Oil,_Garden_Landscape_by_Henri_Duhem_1904.jpg
+- cm_140755552: Wikimedia Commons; CC BY 4.0; Gilbert1212; https://commons.wikimedia.org/wiki/File:Dark_rose_close_up.jpg
+- coco_000000304984: COCO val2017; Attribution-ShareAlike License; Flickr user (see url); http://farm3.staticflickr.com/2893/8855498113_c85a20a73e_z.jpg
+- cm_26286407: Wikimedia Commons; CC BY 2.0; jimmyweee; https://commons.wikimedia.org/wiki/File:Velletri_Pallas,_MA_464_25_November_2011_Sculpture_01.jpg
+- cm_44225987: Wikimedia Commons; CC BY-SA 4.0; Charles J. Sharp; https://commons.wikimedia.org/wiki/File:Yellow-headed_caracara_(Milvago_chimachima)_on_capybara_(Hydrochoeris_hydrochaeris).JPG
+- coco_000000488592: COCO val2017; Attribution-ShareAlike License; Flickr user (see url); http://farm4.staticflickr.com/3201/2729006923_2090a46424_z.jpg
+- cm_121392815: Wikimedia Commons; CC BY-SA 2.0; Miguel Discart; https://commons.wikimedia.org/wiki/File:Cosplay_of_Mei_Lee_at_Made_in_Asia_2022_(52124212089).jpg
+- cm_6504926: Wikimedia Commons; CC BY-SA 3.0 us; Dori; https://commons.wikimedia.org/wiki/File:North_Point_Sunrise_20090411_2791.jpg
+- coco_000000484351: COCO val2017; Attribution License; Flickr user (see url); http://farm9.staticflickr.com/8232/8528454206_1749cd4960_z.jpg
+- cm_71560263: Wikimedia Commons; CC BY-SA 4.0; Water Dancer Photos; https://commons.wikimedia.org/wiki/File:Bronte_Macaulay_carves_up_a_wave.jpg
+- cm_43447732: Wikimedia Commons; CC BY-SA 4.0; Michael Barera; https://commons.wikimedia.org/wiki/File:University_of_North_Texas_September_2015_40_(pedestrian_bridge).jpg
+- cm_133804769: Wikimedia Commons; Public domain; [w:Henry Ossawa Tanner|Henry Ossawa Tanner]]; https://commons.wikimedia.org/wiki/File:Still_life_with_fruit,_by_Henry_Ossawa_Tanner.jpg
+- coco_000000237071: COCO val2017; Attribution License; Flickr user (see url); http://farm6.staticflickr.com/5058/5723625041_762048f6f3_z.jpg
+- coco_000000058111: COCO val2017; Attribution License; Flickr user (see url); http://farm2.staticflickr.com/1212/1432440864_7e0f17c51a_z.jpg
+- coco_000000458223: COCO val2017; Attribution-ShareAlike License; Flickr user (see url); http://farm9.staticflickr.com/8315/7936120492_4fef29acb3_z.jpg
+- cm_2799900: Wikimedia Commons; CC BY-SA 3.0; Jean-Patrick Donzey; https://commons.wikimedia.org/wiki/File:Compass_boussole_B%C3%A9zard_AF_%2B_vis%C3%A9e.jpg
+- cm_42049225: Wikimedia Commons; CC0; Benoît Prieur; https://commons.wikimedia.org/wiki/File:Khalil_Gibran_-_Autorretrato_con_musa_(1911).jpg
+- cm_15100135: Wikimedia Commons; CC BY-SA 3.0; Emw; https://commons.wikimedia.org/wiki/File:Prayer_sculpture_by_Rodin;_front_side.JPG
+- cm_151947100: Wikimedia Commons; Public domain; Henri Duhem (1860 - 1941, French); https://commons.wikimedia.org/wiki/File:In_the_Lot_Valley_-_Impressionist_Oil,_Figure_in_Landscape_by_Henri_Duhem,_1927.jpg
+- cm_84578: Wikimedia Commons; Public domain; Jack Dykinga, USDA; https://commons.wikimedia.org/wiki/File:Autumn_Red_peaches.jpg

@@ -154,7 +154,7 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
         #expect(back == c)
         #expect(try back.canonicalData == bytes)
         for k in ModelKind.allCases { #expect(ModelKind(rawValue: k.rawValue) == k) }
-        #expect(Set(ModelKind.allCases.map(\.rawValue)) == ["video", "image", "upscaler", "music", "text"])
+        #expect(Set(ModelKind.allCases.map(\.rawValue)) == ["video", "image", "upscaler", "music", "text", "safety"])
     }
 
     /// Readers keep an unknown kind as written (shown under "Other"); the catalogue stays valid.
