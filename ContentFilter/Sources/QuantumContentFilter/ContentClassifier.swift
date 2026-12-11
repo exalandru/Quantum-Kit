@@ -84,7 +84,7 @@ public final class ContentClassifier: @unchecked Sendable {
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { throw ContentFilterError.weightsNotFound(url.path) }
         if isDir.boolValue { file = url.appendingPathComponent("model.safetensors") }
         guard FileManager.default.fileExists(atPath: file.path) else { throw ContentFilterError.weightsNotFound(file.path) }
-        let (arrays, meta) = try loadArraysAndMetadata(url: file)
+        let (arrays, meta) = try Self.loadSafetensors(file)
         var groupSize = 64, bits = 8
         if let q = meta["quantization"], let d = q.data(using: .utf8),
            let o = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
@@ -92,6 +92,21 @@ public final class ContentClassifier: @unchecked Sendable {
             bits = o["bits"] as? Int ?? 8
         }
         return try ContentClassifier(arrays: arrays, dtype: computeDType, groupSize: groupSize, bits: bits)
+    }
+
+    /// MLX picks the reader by file extension and refuses anything but `.safetensors` ("Unknown extension"). The Quantum store hands
+    /// out content-addressed blob paths (`blobs/sha256/22/2278…`, no extension), so a blob is read through a temporary
+    /// `model.safetensors` symlink; the arrays are evaluated (read into memory) before the link goes away.
+    static func loadSafetensors(_ file: URL) throws -> ([String: MLXArray], [String: String]) {
+        if file.pathExtension.lowercased() == "safetensors" { return try loadArraysAndMetadata(url: file) }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("qcf-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let link = dir.appendingPathComponent("model.safetensors")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: file.resolvingSymlinksInPath())
+        let (arrays, meta) = try loadArraysAndMetadata(url: link)
+        eval(Array(arrays.values))
+        return (arrays, meta)
     }
 
     init(arrays: [String: MLXArray], dtype: DType, groupSize: Int, bits: Int) throws {
