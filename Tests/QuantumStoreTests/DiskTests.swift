@@ -427,3 +427,71 @@ final class OverlapCounter: @unchecked Sendable {
         await #expect(throws: StoreError.corrupt(path: layout.installsJSON.path)) { try await store.installs() }
     }
 }
+
+// MARK: - Readers while another process rewrites the store files
+
+@Suite struct ConcurrentReadTests {
+    /// A second process rewrites `installs.json` and `catalog.json` over and over (temp + rename under the lock) while this
+    /// process reads and decodes both without the lock, as an app does. Every read must return a complete document: a
+    /// reader never sees a torn file nor a decode error. (The reader failures logged in QU's `make test-app` were not
+    /// this; see build/agents/store-race/REPORT.md.)
+    @Test func readersNeverSeeATornFileWhileAnotherProcessRewrites() async throws {
+        let root = try freshDirectory(); defer { try? FileManager.default.removeItem(at: root) }
+        let store = ModelStore(layout: StoreLayout(root: root), bundleId: "reader")
+        try await store.open()
+        let (child, exit) = try spawn(["churn", root.path, "400"])
+        _ = child
+        let reader = Task<(reads: Int, errors: [String]), Never> {
+            var reads = 0; var errors: [String] = []
+            while true {
+                do {
+                    let i = try await store.installs()
+                    #expect(i.schema == Installs.schemaIdentifier)
+                    _ = try await CatalogueClient().cached(store: store)
+                    reads += 1
+                } catch { errors.append("\(error)") }
+                if Task.isCancelled { break }
+                await Task.yield()
+            }
+            return (reads, errors)
+        }
+        let info = await exit.value
+        reader.cancel()
+        let (reads, errors) = await reader.value
+        #expect(info.status == 0)
+        #expect(errors.isEmpty, "reader errors: \(errors.prefix(3))")
+        #expect(reads > 50, "the reader overlapped the writer (\(reads) reads)")
+    }
+}
+
+// MARK: - JSONValue reports the real problem
+
+@Suite struct JSONValueErrorTests {
+    @Test func nonIntegerNumberIsNamedWithItsPath() {
+        let json = Data(#"{"requirements":[{"app":"a","minRelease":1},{"app":"b","minRelease":1.5}],"installed":[]}"#.utf8)
+        do { _ = try JSONValue(jsonData: json); Issue.record("must throw") } catch let DecodingError.dataCorrupted(ctx) {
+            #expect(ctx.codingPath.map(\.stringValue) == ["requirements", "1", "minRelease"])
+            #expect(ctx.debugDescription.contains("1.5") && ctx.debugDescription.contains("not an integer"))
+        } catch { Issue.record("unexpected \(error)") }
+    }
+
+    @Test func codableInitNamesTheNumberNotTheLastCaseTried() {
+        do { _ = try JSONDecoder().decode(JSONValue.self, from: Data(#"{"a":[1,2.5]}"#.utf8)); Issue.record("must throw") }
+        catch let DecodingError.dataCorrupted(ctx) { #expect(ctx.debugDescription.contains("2.5")) }
+        catch { Issue.record("unexpected \(error)") }
+    }
+
+    @Test func malformedJSONIsReportedAsMalformed() {
+        do { _ = try JSONValue(jsonData: Data(#"{"a":"#.utf8)); Issue.record("must throw") }
+        catch let DecodingError.dataCorrupted(ctx) { #expect(ctx.debugDescription == "Malformed JSON") }
+        catch { Issue.record("unexpected \(error)") }
+    }
+
+    @Test func mixedTreeRoundTripsLikeBefore() throws {
+        let json = Data(#"{"b":true,"n":null,"i":-9223372036854775808,"m":9223372036854775807,"e":1e3,"s":"x\u00e9","a":[[],{}]}"#.utf8)
+        let v = try JSONValue(jsonData: json)
+        #expect(v["b"] == .bool(true) && v["n"] == .null && v["i"] == .int(Int64.min) && v["m"] == .int(Int64.max) && v["e"] == .int(1000))
+        #expect(try JSONDecoder().decode(JSONValue.self, from: json) == v)
+        #expect(throws: DecodingError.self) { try JSONValue(jsonData: Data("9223372036854775808".utf8)) }
+    }
+}

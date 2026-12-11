@@ -6,6 +6,7 @@ import QuantumStore
 //   lock-append <root> <logfile> <tag> <holdMillis>
 //   write-hang  <root>
 //   relocate    <root> <newRoot>   (relocates the blobs; with QUANTUM_STORE_TEST_CRASH_AFTER_COMMIT=1 exits 9 after the commit)
+//   churn <root> <iterations>   (rewrites installs.json, catalog.json with growing/shrinking content, then exits 0)
 //   resolve-hold <root> <bundleId> <modelId> <variant> <app>   (resolves, prints READY, blocks until killed)
 
 func fail(_ message: String) -> Never {
@@ -53,6 +54,22 @@ case "relocate":
     let store = ModelStore(layout: StoreLayout(root: URL(fileURLWithPath: args[2], isDirectory: true)))
     do {
         try await store.relocateBlobs(to: URL(fileURLWithPath: args[3], isDirectory: true))
+    } catch { fail("\(error)") }
+case "churn":
+    guard args.count == 4, let n = Int(args[3]) else { fail("usage: churn <root> <iterations>") }
+    let root = URL(fileURLWithPath: args[2], isDirectory: true)
+    let store = ModelStore(layout: StoreLayout(root: root), bundleId: "churn")
+    do {
+        try await store.open()
+        for i in 1...n {
+            try await store.mutateInstalls { installs in
+                installs.requirements = (0..<(i % 9)).map {
+                    InstallRequirement(app: "app\($0)", modelId: "model-\($0)", variant: .q8, minRelease: i)
+                }
+            }
+            let catalogue = Catalogue(sequence: i, generatedAt: "2026-12-11T00:00:00Z", models: [])
+            try await store.lock.withExclusiveLock { try AtomicFile.write(try catalogue.canonicalData, to: store.layout.catalogJSON) }
+        }
     } catch { fail("\(error)") }
 case "resolve-hold":
     guard args.count == 7, let variant = Variant(rawValue: args[5]) else {

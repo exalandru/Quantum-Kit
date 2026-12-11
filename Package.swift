@@ -8,9 +8,12 @@ let package = Package(
         .library(name: "QuantumStore", targets: ["QuantumStore"]),
         .library(name: "QuantumUI", targets: ["QuantumUI"]),
         .library(name: "QuantumModels", targets: ["QuantumModels"]),
+        .library(name: "QuantumRewriting", targets: ["QuantumRewriting"]),
     ],
     targets: [
         .target(name: "QuantumStore"),
+        // Foundation only (no SwiftUI, no MLX): the rewriter logic both engines and both apps share.
+        .target(name: "QuantumRewriting"),
         .target(
             name: "QuantumUI",
             resources: [.copy("Resources/tokens.css")]
@@ -36,6 +39,10 @@ let package = Package(
         .testTarget(
             name: "QuantumModelsTests",
             dependencies: ["QuantumModels", "QuantumStore"]
+        ),
+        .testTarget(
+            name: "QuantumRewritingTests",
+            dependencies: ["QuantumRewriting"]
         ),
         .testTarget(
             name: "QuantumUITests",

@@ -129,6 +129,20 @@ struct Env {
         #expect(m.action(for: m.row("alpha")!) == .switchTo(.q4))
     }
 
+    /// A caller that polls `isInstalling` (QU's `ModelSource.install`) must find the model installed the moment the flag drops:
+    /// the flag used to drop before the post-install reload, so the caller saw a finished install as "stopped".
+    @Test func installingFlagDropsOnlyAfterTheRowsAreReloaded() async throws {
+        let env = try await Env.make(); defer { env.cleanup() }
+        let m = env.models
+        for id in ["alpha", "Hone 1.0", "beta"] {
+            m.get(id)
+            #expect(m.isInstalling)
+            while m.isInstalling { await Task.yield() }
+            #expect(m.row(id)?.installedVariant != nil, "\(id): not installed when isInstalling dropped")
+            #expect(m.activities[id] == nil)
+        }
+    }
+
     @Test func alsoChipsFromOtherAppsRequirements() async throws {
         let env = try await Env.make(); defer { env.cleanup() }
         try await env.installForOtherApp("alpha", .q8, app: SuiteApp.qis.bundleId)

@@ -469,8 +469,10 @@ public final class AppModels {
         } catch {
             activities[row.id] = .issue(.failed(Self.describe(error)))
         }
-        installTask = nil
+        // Reload BEFORE the flag drops: a caller polling `isInstalling` (QU's `ModelSource.install`) reads the rows the
+        // moment it turns false and must find the finished install there, not the pre-install `installs`.
         await reload()
+        installTask = nil
     }
 
     /// A conversion row's member: its `from` dependencies through the catalogue path, then the app's converter.

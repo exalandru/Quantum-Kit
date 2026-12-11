@@ -36,7 +36,7 @@ extension VersionedDocument {
     public var jsonValue: JSONValue {
         get throws {
             let data = try JSONEncoder().encode(self)
-            return try JSONDecoder().decode(JSONValue.self, from: data)
+            return try JSONValue(jsonData: data)
         }
     }
 
