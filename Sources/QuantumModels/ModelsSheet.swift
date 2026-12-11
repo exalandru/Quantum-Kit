@@ -1,6 +1,7 @@
 import AppKit
 import QuantumStore
 import QuantumUI
+import QuantumUpdates
 import SwiftUI
 
 /// The in-app Models sheet every suite app presents (`quantum-requirements.json` rows over the shared store).
@@ -8,25 +9,31 @@ import SwiftUI
 /// app attaches it under its toolbar over a dimmed window (`Theme.sheetBackdrop` + blur).
 public struct ModelsSheet: View {
     public enum PortalLink: Sendable { case automatic, shown, hidden }
-    public static let portalBundleId = "com.exalandru.portal"
+    public static let portalBundleId = QuantumPortal.bundleId
+
+    /// What the footer shows about Portal: the manage button when it is installed, a quiet optional link when it is not.
+    public enum FooterLink: Sendable, Equatable { case manage, optional, none }
+    public static func footerLink(_ portalLink: PortalLink, detector: PortalDetector) -> FooterLink {
+        switch portalLink {
+        case .shown: .manage
+        case .hidden: .none
+        case .automatic: detector.isInstalled() ? .manage : .optional
+        }
+    }
     public static let width: CGFloat = 780
 
     let models: AppModels
     var focus: ModelsFocus?
     var portalLink: PortalLink
+    var portalDetector: PortalDetector
     var onDone: () -> Void
 
-    public init(models: AppModels, focus: ModelsFocus? = nil, portalLink: PortalLink = .automatic, onDone: @escaping () -> Void) {
-        self.models = models; self.focus = focus; self.portalLink = portalLink; self.onDone = onDone
+    public init(models: AppModels, focus: ModelsFocus? = nil, portalLink: PortalLink = .automatic,
+                portalDetector: PortalDetector = .system(), onDone: @escaping () -> Void) {
+        self.models = models; self.focus = focus; self.portalLink = portalLink; self.portalDetector = portalDetector; self.onDone = onDone
     }
 
-    private var showsPortalLink: Bool {
-        switch portalLink {
-        case .shown: true
-        case .hidden: false
-        case .automatic: NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.portalBundleId) != nil
-        }
-    }
+    private var footerLink: FooterLink { Self.footerLink(portalLink, detector: portalDetector) }
 
     private func openPortal() {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: Self.portalBundleId) else { return }
@@ -39,7 +46,7 @@ public struct ModelsSheet: View {
                 if let req = models.licenseRequest {
                     LicenseStep(models: models, request: req)
                 } else {
-                    ListStep(models: models, onDone: onDone, showsPortalLink: showsPortalLink, openPortal: openPortal)
+                    ListStep(models: models, onDone: onDone, footerLink: footerLink, openPortal: openPortal)
                 }
             }
             if let prompt = models.removalPrompt, models.licenseRequest == nil {
@@ -165,7 +172,7 @@ private func splitReason(_ s: String) -> (String, String) {
 private struct ListStep: View {
     let models: AppModels
     let onDone: () -> Void
-    let showsPortalLink: Bool
+    let footerLink: ModelsSheet.FooterLink
     let openPortal: () -> Void
 
     var body: some View {
@@ -218,7 +225,15 @@ private struct ListStep: View {
                     .lineLimit(1).truncationMode(.middle)
             }
             Spacer(minLength: 0)
-            if showsPortalLink {
+            if footerLink == .optional {
+                // Portal is not installed: one quiet line to its page, no window, no reminder, no state.
+                Button { NSWorkspace.shared.open(QuantumPortal.pageURL) } label: {
+                    Text(QuantumPortal.optionalLinkTitle).font(Theme.fontXS()).foregroundStyle(Theme.faint).lineLimit(1)
+                }
+                .buttonStyle(.plain).layoutPriority(1).help(QuantumPortal.pageURL.absoluteString)
+                .accessibilityIdentifier("models.portal.optional")
+            }
+            if footerLink == .manage {
                 Button(action: openPortal) {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.up.forward.app").font(Theme.icon(Theme.iconS))
