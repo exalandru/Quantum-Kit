@@ -13,6 +13,15 @@ Shared Swift package of the Quantum suite.
 - **QuantumModels** — the shared in-app Models sheet (`ModelsSheet`, `AppModels`), `LocalConverter`, model
   operations used by the Portal, the Hugging Face token store, and `SuiteApp` (ids, colours, icons of the suite apps).
 
+- **QuantumRewriting** — Foundation-only logic both engines share: prompt format detection (`stylus.json`), Stylus's
+  system prompt and `Target:` turn, the model ids a rewriter job accepts (`stylus-4b`, `custom-rewriter`), job files, custom
+  folders, output sanitising.
+- **QuantumSafety** — Foundation-only. `InputGuard.screen(_:)`: Stylus's minors-safety input guard (layer 1), a port of
+  `QuantumStylus/guard/guard.py` with its `terms.json` as a resource. The apps call it on the user's request before it reaches
+  Stylus or a custom rewriter (ADR 0008, Amendment 2). It is not the image content filter of ADR 0008. The parity golden
+  (`Tests/QuantumSafetyTests/Fixtures/guard-golden.jsonl`) is generated from guard.py by `scripts/gen-guard-golden.py`; when
+  `terms.json` changes, copy it from `QuantumStylus/guard/` and regenerate (a test fails otherwise).
+
 The normative format is specified in
 `$QUANTUM_DEV_DATA/Projects/Quantum-Suite/QuantumPortal/docs/specs/model-store-format.md` (Quantum Portal repo,
 `docs/specs/model-store-format.md`).

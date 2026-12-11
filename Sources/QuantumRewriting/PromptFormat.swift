@@ -3,15 +3,15 @@ import Foundation
 /// The prompt format a rewriter serves. It is detected from the model's files (the `stylus.json` marker), never from the
 /// job's model id: one job shape serves the store rewriter, a developer's custom folder and Stylus.
 public enum PromptFormat: Equatable, Sendable {
-    /// Any model that is not Stylus: the app's own system prompts for generic models.
-    case gemma
+    /// Any model that is not Stylus (a custom rewriter folder without a `stylus.json` marker): the app's own system prompts for generic models.
+    case generic
     /// Stylus: one verbatim system prompt and a `Target:` line in the user turn (`StylusFormat`).
     case stylus
 
     /// The format the files at `markerURL` select: a `stylus.json` marker with the supported `promptFormat` is Stylus; no marker
     /// (or no URL) is the generic format; a marker with any other `promptFormat`, or an invalid one, is an error.
     public static func detect(markerURL: URL?) throws -> PromptFormat {
-        guard let marker = try StylusMarker.load(from: markerURL) else { return .gemma }
+        guard let marker = try StylusMarker.load(from: markerURL) else { return .generic }
         guard marker.promptFormat == StylusMarker.supportedPromptFormat else {
             throw StylusMarkerError.unknownPromptFormat(marker.promptFormat)
         }
@@ -76,6 +76,18 @@ public enum StylusMarkerError: Error, LocalizedError, Equatable {
 public enum StylusFormat {
     /// The system prompt, verbatim: Stylus was trained on exactly this text.
     public static let systemPrompt = "You are Stylus, a prompt rewriter for generative models. The first line names the target model and its options; rewrite the request that follows into the prompt that model expects. Output only that prompt."
+
+    /// Stylus answers a request it refuses with one fixed line starting `Refused:` (HF-USAGE.md, layer 2 of the minors-safety policy).
+    /// That line is not a prompt: an engine that gets it back fails the rewrite with `refusalNote` instead of using it.
+    public static let refusalPrefix = "Refused:"
+
+    /// What the user reads when Stylus refused the request.
+    public static let refusalNote = "Stylus doesn't write nude or sexual depictions of minors, so this request was not rewritten."
+
+    /// Whether `reply` is Stylus's refusal line.
+    public static func isRefusal(_ reply: String) -> Bool {
+        reply.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix(refusalPrefix)
+    }
 
     /// The user turn: the target line (`Target: ltx, 5 s`), one blank line, the idea. `options` follow the target, in order.
     public static func userTurn(target: String, options: [String] = [], idea: String) -> String {

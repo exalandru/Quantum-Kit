@@ -4,9 +4,9 @@ import Foundation
 public enum RewriterModelIds {
     /// The model id of a developer's custom rewriter folder (Settings → "Use custom rewriter").
     public static let custom = "custom-rewriter"
-    /// The model id of a published Stylus 4B.
+    /// The store model id of Stylus 4B, the default rewriter of both apps.
     public static let stylus = "stylus-4b"
 
-    /// The ids a rewriter job accepts: the app's store rewriter, the custom folder and Stylus.
-    public static func accepted(storeModelId: String) -> [String] { [storeModelId, custom, stylus] }
+    /// The ids a rewriter job accepts: Stylus (the store rewriter of both apps) and the custom folder.
+    public static let accepted: [String] = [stylus, custom]
 }

@@ -12,7 +12,7 @@ import QuantumStore
 @Suite(.serialized) struct SheetLayoutTests {
     final class Box { var metrics = SheetMetrics() }
 
-    static let longName = "Gemma 4 E4B (instruction-tuned) with an extremely long published display name that cannot fit a row"
+    static let longName = "Stylus 4B (prompt rewriter) with an extremely long published display name that cannot fit a row"
     static let longLicense = "Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International Public License (extended)"
     static let longRole = "Text to image and reference-image edits · 7B image model + 8B text encoder + a long note that goes on and on"
 

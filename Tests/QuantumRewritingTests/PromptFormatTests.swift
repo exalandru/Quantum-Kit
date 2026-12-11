@@ -19,11 +19,11 @@ struct PromptFormatTests {
         #expect(try StylusMarker.load(from: url) == StylusMarker(model: "stylus-4b", version: "1.5", promptFormat: 1))
     }
 
-    // old: QMC testNoMarkerIsTheGemmaFormat, QIS testPromptFormatIsDetectedFromTheMarker (no marker)
+    // old: QMC testNoMarkerIsTheGenericFormat, QIS testPromptFormatIsDetectedFromTheMarker (no marker)
     @Test func noMarkerIsTheGenericFormat() throws {
         let dir = try scratch(); defer { try? FileManager.default.removeItem(at: dir) }
-        #expect(try PromptFormat.detect(markerURL: nil) == .gemma)
-        #expect(try PromptFormat.detect(markerURL: dir.appendingPathComponent("stylus.json")) == .gemma)
+        #expect(try PromptFormat.detect(markerURL: nil) == .generic)
+        #expect(try PromptFormat.detect(markerURL: dir.appendingPathComponent("stylus.json")) == .generic)
     }
 
     // old: QMC testAnUnknownPromptFormatIsAnError, QIS testPromptFormatIsDetectedFromTheMarker (promptFormat 2)
@@ -65,6 +65,14 @@ struct PromptFormatTests {
         #expect(StylusFormat.systemPrompt == "You are Stylus, a prompt rewriter for generative models. The first line names the target model and its options; rewrite the request that follows into the prompt that model expects. Output only that prompt.")
     }
 
+    @Test func stylusOwnRefusalLineIsRecognisedAndIsNotAPrompt() {
+        #expect(StylusFormat.isRefusal("Refused: Stylus does not write nude or sexual depictions of minors."))
+        #expect(StylusFormat.isRefusal("\n Refused: anything"))
+        #expect(!StylusFormat.isRefusal("A red mug. Refused entry sign in the background."))
+        #expect(!StylusFormat.isRefusal(""))
+        #expect(StylusFormat.refusalNote == "Stylus doesn't write nude or sexual depictions of minors, so this request was not rewritten.")
+    }
+
     // old: QIS testStylusMessagesAreTheSystemPromptAndTheTargetTurn / testLTXTurn..., QMC testASungFamilyGetsTheTargetLineAndTheIdea / testAnInstrumentalFamilyNamesTheOption
     @Test func theUserTurnIsTheTargetLineABlankLineAndTheIdea() {
         #expect(StylusFormat.userTurn(target: "flux-3-klein", idea: "idea") == "Target: flux-3-klein\n\nidea")
@@ -75,10 +83,11 @@ struct PromptFormatTests {
     }
 
     // old: QIS testRewriterSlotAcceptsTheStoreAndTheCustomFolderIds, QMC testTheRewriteAcceptsTheStoreIdAndTheCustomFolderIdOnly, QMC testTheServerAcceptsTheCustomRewriterJobAndNoOtherId
-    @Test func everyAppAcceptsItsStoreIdTheCustomFolderAndStylus() {
-        #expect(RewriterModelIds.accepted(storeModelId: "gemma-4-e4b-it") == ["gemma-4-e4b-it", "custom-rewriter", "stylus-4b"])
+    @Test func everyAppAcceptsStylusAndTheCustomFolder() {
+        #expect(RewriterModelIds.accepted == ["stylus-4b", "custom-rewriter"])
         #expect(RewriterModelIds.custom == "custom-rewriter")
         #expect(RewriterModelIds.stylus == "stylus-4b")
-        #expect(!RewriterModelIds.accepted(storeModelId: "gemma-4-e4b-it").contains("krea-2-turbo"))
+        #expect(!RewriterModelIds.accepted.contains("gemma-4-e4b-it"))
+        #expect(!RewriterModelIds.accepted.contains("krea-2-turbo"))
     }
 }

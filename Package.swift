@@ -9,12 +9,15 @@ let package = Package(
         .library(name: "QuantumUI", targets: ["QuantumUI"]),
         .library(name: "QuantumModels", targets: ["QuantumModels"]),
         .library(name: "QuantumRewriting", targets: ["QuantumRewriting"]),
+        .library(name: "QuantumSafety", targets: ["QuantumSafety"]),
         .library(name: "QuantumUpdates", targets: ["QuantumUpdates"]),
     ],
     targets: [
         .target(name: "QuantumStore"),
         // Foundation only (no SwiftUI, no MLX): the rewriter logic both engines and both apps share.
         .target(name: "QuantumRewriting"),
+        // Foundation only: Stylus's minors-safety input guard (layer 1), a port of QuantumStylus/guard/guard.py with its terms.json as a resource.
+        .target(name: "QuantumSafety", resources: [.copy("Resources/terms.json")]),
         // Foundation only (no AppKit, no SwiftUI): the "update available" check (fetch, parse, compare, throttle) and Portal detection
         // that every suite app shares. A product of its own so QME, which has no model store, can take it without QuantumStore/QuantumUI.
         .target(name: "QuantumUpdates"),
@@ -47,6 +50,11 @@ let package = Package(
         .testTarget(
             name: "QuantumRewritingTests",
             dependencies: ["QuantumRewriting"]
+        ),
+        .testTarget(
+            name: "QuantumSafetyTests",
+            dependencies: ["QuantumSafety"],
+            resources: [.copy("Fixtures")]
         ),
         .testTarget(
             name: "QuantumUpdatesTests",
