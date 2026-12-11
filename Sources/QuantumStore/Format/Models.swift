@@ -8,6 +8,10 @@ public enum Origin: String, Codable, Sendable, CaseIterable {
     case localConversion = "local-conversion"
     case upstream
 }
+/// What a catalogue model is for, the section it is listed under (spec §3.2 `kind`). `text` = text encoders and prompt rewriters.
+public enum ModelKind: String, Codable, Sendable, CaseIterable, Hashable {
+    case video, image, upscaler, music, text
+}
 public enum Precision: String, Codable, Sendable, CaseIterable { case q8, q6, q4, bf16, fp16, fp32, none }
 public enum Acceptance: String, Codable, Sendable, CaseIterable {
     case none
@@ -280,14 +284,19 @@ public struct CatalogueEntry: Codable, Sendable, Hashable {
     public var upstream: SourcePin?
     /// Model type (spec §3.1); absent in older catalogues. Unknown values are kept as written.
     public var category: String?
+    /// Section the model is listed under (spec §3.2 `kind`): required for new publications, absent in older catalogues.
+    /// Kept as the string written so an unknown value never fails the catalogue; `modelKind` is the typed view.
+    public var kind: String?
+    /// `kind` as a `ModelKind`; nil when absent or not one of the known values (shown under "Other").
+    public var modelKind: ModelKind? { kind.flatMap(ModelKind.init(rawValue:)) }
     /// Keys are `Variant` raw values (kept as strings so the JSON object shape is preserved).
     public var variants: [String: CatalogueVariant]
     public init(modelId: String, displayName: String, origin: Origin, license: CatalogueLicense,
-                release: Int? = nil, upstream: SourcePin? = nil, category: String? = nil,
+                release: Int? = nil, upstream: SourcePin? = nil, category: String? = nil, kind: String? = nil,
                 variants: [String: CatalogueVariant]) {
         self.modelId = modelId; self.displayName = displayName; self.origin = origin
         self.license = license; self.release = release; self.upstream = upstream
-        self.category = category
+        self.category = category; self.kind = kind
         self.variants = variants
     }
 }

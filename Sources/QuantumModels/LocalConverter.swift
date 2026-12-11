@@ -22,6 +22,8 @@ public protocol LocalConverter: Sendable {
     var licenseText: String? { get }
     /// Model type for browsing (spec §3.1), optional.
     var category: String? { get }
+    /// Section for browsing (spec §3.2 `kind`: video, image, upscaler, music, text), optional.
+    var kind: String? { get }
     /// Variants the converter can produce, in the order the app prefers.
     var variants: [Variant] { get }
     /// Bytes `install` downloads for the variant (the sheet's progress total and space check).
@@ -42,6 +44,7 @@ public extension LocalConverter {
     var licenseURL: URL? { nil }
     var licenseText: String? { nil }
     var category: String? { nil }
+    var kind: String? { nil }
     func dependencies(for variant: Variant) -> [LocalConversionDependency] { [] }
 }
 
@@ -128,6 +131,6 @@ extension LocalConverter {
         var v: [String: CatalogueVariant] = [:]
         for variant in variants { v[variant.rawValue] = CatalogueVariant(estimatedBytes: producedBytes(for: variant)) }
         return CatalogueEntry(modelId: modelId, displayName: displayName, origin: .localConversion, license: license,
-                              category: category, variants: v)
+                              category: category, kind: kind, variants: v)
     }
 }

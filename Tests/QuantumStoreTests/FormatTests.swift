@@ -142,6 +142,40 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
         #expect(try back.canonicalData == bytes)
     }
 
+    @Test func catalogueEntryKindRoundTrips() throws {
+        var c = try Fixture.catalogue()
+        #expect(c.models.allSatisfy { $0.kind == nil && $0.modelKind == nil })
+        #expect(!String(decoding: try c.canonicalData, as: UTF8.self).contains("\"kind\""))
+        c.models[0].kind = "text"
+        let bytes = try c.canonicalData
+        #expect(String(decoding: bytes, as: UTF8.self).contains("\"kind\":\"text\""))
+        let back = try Catalogue.decode(from: bytes)
+        #expect(back.models[0].kind == "text" && back.models[0].modelKind == .text)
+        #expect(back == c)
+        #expect(try back.canonicalData == bytes)
+        for k in ModelKind.allCases { #expect(ModelKind(rawValue: k.rawValue) == k) }
+        #expect(Set(ModelKind.allCases.map(\.rawValue)) == ["video", "image", "upscaler", "music", "text"])
+    }
+
+    /// Readers keep an unknown kind as written (shown under "Other"); the catalogue stays valid.
+    @Test func unknownKindIsKeptAndNotRefused() throws {
+        var c = try Fixture.catalogue()
+        c.models[0].kind = "hologram"
+        let back = try Catalogue.decode(from: try c.canonicalData)
+        try back.validate()
+        #expect(back.models[0].kind == "hologram" && back.models[0].modelKind == nil)
+    }
+
+    /// The catalogue as published at sequence 24 (before `kind`): decodes, every `kind` is nil, bytes round-trip unchanged.
+    @Test func sequence24CatalogueWithoutKindDecodes() throws {
+        let raw = try Fixture.data("catalog-seq24.json")
+        let c = try Catalogue.decode(from: raw)
+        try c.validate()
+        #expect(c.sequence == 24 && c.models.count == 37)
+        #expect(c.models.allSatisfy { $0.kind == nil && $0.modelKind == nil })
+        #expect(try c.canonicalData == raw)
+    }
+
     @Test func twinsHaveNoTrailingNewlineAndNoSpacing() throws {
         for v in Self.vectors {
             let d = try Fixture.data("\(v.name).canonical.json")

@@ -103,7 +103,7 @@ public final class MemoryCatalogue: @unchecked Sendable {
 
     /// Adds a model with the given variants; registers manifests and files on the transport.
     @discardableResult
-    public func add(modelId: String, displayName: String, license: License, category: String? = nil,
+    public func add(modelId: String, displayName: String, license: License, category: String? = nil, kind: String? = nil,
                     release: Int = 1, variants: [VariantSpec]) throws -> CatalogueEntry {
         var refs: [String: CatalogueVariant] = [:]
         for spec in variants {
@@ -142,7 +142,7 @@ public final class MemoryCatalogue: @unchecked Sendable {
             modelId: modelId, displayName: displayName, origin: .published,
             license: CatalogueLicense(id: license.id, name: license.name, acceptance: license.acceptance,
                                       restrictions: license.restrictions, label: license.label),
-            release: release, category: category, variants: refs)
+            release: release, category: category, kind: kind, variants: refs)
         entries.removeAll { $0.modelId == modelId }
         entries.append(entry)
         return entry
