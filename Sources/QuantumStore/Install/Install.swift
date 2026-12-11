@@ -97,6 +97,11 @@ extension ModelStore {
             throw StoreError.manifestMismatch("missing source")
         }
         let leased = distinct.sorted()
+        // Spec §4.4: tell the other processes (and refuse a duplicate) before the first byte moves. Nothing to announce when
+        // every blob is already in the store.
+        let tracker: DownloadTracker? = distinct.contains { !blobs.contains($0) }
+            ? try await claimDownload(modelId: manifest.modelId, variant: variant, bytesTotal: bytesTotal) : nil
+        defer { tracker?.finish() }
         try await addInstallDigests(leased)
         let result: InstalledModel
         do {
@@ -112,6 +117,7 @@ extension ModelStore {
                     try await Self.downloadBlob(
                         blobs, url: url, bytes: file.bytes, sha256: file.sha256, transport: transport
                     ) { written in
+                        tracker?.update(bytesDone: base + written)
                         progress?(InstallProgress(modelId: id, variant: variant, path: file.path,
                                                   bytesDone: base + written, bytesTotal: bytesTotal))
                     }

@@ -75,6 +75,37 @@ public enum RowIssue: Equatable, Sendable {
 public enum RowActivity: Equatable, Sendable {
     case downloading(DownloadProgress)
     case issue(RowIssue)
+    /// The download of this variant was paused when the user quit the app; the partial files are kept and Get resumes there.
+    case paused(Variant)
+}
+
+/// A download of one of the row's models that ANOTHER process (the Portal, another suite app) is running right now,
+/// read from the store's in-progress records (spec §4.4). The row shows it instead of "Not installed" and does not
+/// start the same download.
+public struct ExternalDownload: Equatable, Sendable {
+    public var appName: String
+    public var bundleId: String
+    public var modelId: String
+    public var variant: Variant
+    public var doneBytes: Int64
+    public var totalBytes: Int64
+    public var fraction: Double { totalBytes > 0 ? min(1, Double(doneBytes) / Double(totalBytes)) : 0 }
+
+    public init(appName: String, bundleId: String, modelId: String, variant: Variant, doneBytes: Int64, totalBytes: Int64) {
+        self.appName = appName; self.bundleId = bundleId; self.modelId = modelId; self.variant = variant
+        self.doneBytes = doneBytes; self.totalBytes = totalBytes
+    }
+
+    init(_ r: DownloadRecord) {
+        self.init(appName: Self.name(forBundleId: r.bundleId), bundleId: r.bundleId, modelId: r.modelId, variant: r.variant,
+                  doneBytes: r.bytesDone, totalBytes: r.bytesTotal)
+    }
+
+    /// "Image Studio", "Portal", else the bundle id.
+    public static func name(forBundleId id: String) -> String {
+        if let a = SuiteApp.lookup(id) { return a.name }
+        return id == "com.exalandru.portal" ? "Portal" : id
+    }
 }
 
 public enum CatalogueReachability: Equatable, Sendable { case unknown, online, offline }

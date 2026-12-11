@@ -45,6 +45,8 @@ public enum StoreError: Error, Equatable, Sendable {
     case catalogueConflict
     /// The App Group container is unavailable (entitlement missing).
     case noAppGroup(String)
+    /// Another live process (`bundleId`) is already downloading this (model, variant); no duplicate download starts.
+    case downloadInProgress(bundleId: String)
 }
 
 extension StoreError {

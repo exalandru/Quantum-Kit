@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import QuantumStore
@@ -30,6 +31,18 @@ public final class AppModels {
     @ObservationIgnored private var installTask: Task<Void, Never>?
     /// Rows whose variant the user picked: a reload keeps their choice, the others follow installed → recommended → default.
     @ObservationIgnored private var chosenByUser: Set<String> = []
+    /// Watches the store for changes made by other processes (`StoreChanges`); started by `start()`.
+    @ObservationIgnored private var changeObserver: StoreChangeObserver?
+    @ObservationIgnored private var reloading = false
+    @ObservationIgnored private var reloadAgain = false
+    @ObservationIgnored private var foreignDownloads: [DownloadRecord] = []
+    /// What the running install is for, so a quit can record it as paused.
+    @ObservationIgnored private var runningInstall: PausedDownload?
+    /// Called on the main actor after a reload that another process's change triggered (`observeStore`). An app that keeps
+    /// a cache derived from the store beyond `rows` (QMC's installed ids, QIS's installed LTX files) refreshes it here.
+    @ObservationIgnored public var onExternalChange: (@MainActor () async -> Void)?
+    /// Test seam for the debounce of `StoreChanges.observe`.
+    @ObservationIgnored public var changeDebounce: TimeInterval = 0.3
 
     // Store state as of the last `reload()`.
     @ObservationIgnored private var installs = Installs(requirements: [], installed: [])
@@ -41,6 +54,8 @@ public final class AppModels {
     /// The variant chosen per row (segmented control).
     public var selection: [String: Variant] = [:]
     public private(set) var activities: [String: RowActivity] = [:]
+    /// Rows whose model another process is downloading right now (store `downloads/` records), by row id.
+    public private(set) var externalDownloads: [String: ExternalDownload] = [:]
     public private(set) var reachability: CatalogueReachability = .unknown
     public private(set) var catalogueError: String?
     public private(set) var volumeName = "disk"
@@ -109,8 +124,45 @@ public final class AppModels {
     /// Opens the store, reads the cached catalogue and state, then tries to refresh the catalogue.
     public func start() async {
         try? await store.open()
+        observeStore()
         await reload()
+        offerPausedDownloads()
         await refreshCatalogue()
+    }
+
+    /// Reloads (debounced, on the main actor) whenever another process changes the store: an install, a removal or a
+    /// switch made in the Portal or another app, a download starting or ending. Idempotent.
+    public func observeStore() {
+        guard changeObserver == nil else { return }
+        changeObserver = StoreChanges.observe(root: store.layout.root, debounce: changeDebounce) { [weak self] in
+            self?.scheduleReload()
+        }
+    }
+
+    /// Runs `reload()`; changes that arrive while it runs cause one more run afterwards (never two at once).
+    public func scheduleReload() {
+        if reloading { reloadAgain = true; return }
+        reloading = true
+        Task { [weak self] in
+            guard let self else { return }
+            repeat {
+                self.reloadAgain = false
+                await self.reload()
+                await self.onExternalChange?()
+            } while self.reloadAgain
+            self.reloading = false
+        }
+    }
+
+    /// Downloads this app paused at its last quit: each row says so and offers Resume (`get`).
+    private func offerPausedDownloads() {
+        for p in store.takePausedDownloads() {
+            guard let row = rows.first(where: { $0.modelIds.contains(p.modelId) }), row.installedVariant != p.variant,
+                  activities[row.id] == nil else { continue }
+            activities[row.id] = .paused(p.variant)
+            selection[row.id] = p.variant
+            chosenByUser.insert(row.id)
+        }
     }
 
     /// Re-reads `installs.json`, the cached catalogue, the installed manifests and free space.
@@ -118,6 +170,7 @@ public final class AppModels {
         installs = (try? await store.installs()) ?? Installs(requirements: [], installed: [])
         catalogue = (try? await catalogueClient.cached(store: store)) ?? catalogue
         blobs = InstalledBlobs.load(layout: store.layout, installs: installs)
+        foreignDownloads = store.activeDownloads(excludingOwn: true)
         freeBytes = freeSpace(store.layout.root)
         volumeName = VolumeInfo.read(at: Self.existingAncestor(store.layout.root)).name ?? "disk"
         rebuild()
@@ -216,10 +269,16 @@ public final class AppModels {
             }
         }
         for r in built where !order.contains(r.section) { order.append(r.section) }
-        sections = order.map { s in
+        let newSections = order.map { s in
             let rs = built.filter { $0.section == s }
             return ModelSection(title: s, hint: rs.compactMap(\.sectionHint).first, rows: rs)
         }
+        if newSections != sections { sections = newSections }
+        var external: [String: ExternalDownload] = [:]
+        for r in built {
+            if let d = foreignDownloads.first(where: { r.modelIds.contains($0.modelId) }) { external[r.id] = ExternalDownload(d) }
+        }
+        if external != externalDownloads { externalDownloads = external }
         usedBytes = computeUsedBytes()
         if let f = focus { applyFocus(f) }
     }
@@ -322,7 +381,8 @@ public final class AppModels {
 
     /// Get / Switch for the chosen variant of a row. Checks space, then the license step, then downloads.
     public func get(_ rowId: String) {
-        guard let row = row(rowId), installTask == nil, canDownload, row.inCatalogue, !row.variantConflict else {
+        guard let row = row(rowId), installTask == nil, canDownload, row.inCatalogue, !row.variantConflict,
+              externalDownloads[rowId] == nil else {
             if let row = self.row(rowId), !row.inCatalogue { activities[rowId] = .issue(.notInCatalogue) }
             return
         }
@@ -409,6 +469,7 @@ public final class AppModels {
         let total = transferBytes(row, v)
         activities[row.id] = .downloading(DownloadProgress(variant: v, doneBytes: 0, totalBytes: total, bytesPerSecond: 0))
         let switching = row.installedVariant.flatMap { $0 != v ? $0 : nil }
+        runningInstall = PausedDownload(rowId: row.id, modelId: row.modelIds[0], variant: v)
         installTask = Task { [weak self] in
             guard let self else { return }
             await self.runInstall(row, v, accepted: accepted, replacing: switching, total: total)
@@ -466,6 +527,13 @@ public final class AppModels {
                 licenseRequest = LicenseRequest(rowId: row.id, modelId: e.modelId, content: content, text: nil,
                                                 needsHFSignIn: true, hfSignedIn: hfSignedIn)
             }
+        } catch StoreError.downloadInProgress(let by) {
+            // Raced another process to the same download (its record was not in our last reload): show it, do not fail.
+            activities[row.id] = nil
+            await reload()
+            if externalDownloads[row.id] == nil {
+                activities[row.id] = .issue(.failed("\(ExternalDownload.name(forBundleId: by)) is already downloading it."))
+            }
         } catch {
             activities[row.id] = .issue(.failed(Self.describe(error)))
         }
@@ -473,6 +541,7 @@ public final class AppModels {
         // moment it turns false and must find the finished install there, not the pre-install `installs`.
         await reload()
         installTask = nil
+        runningInstall = nil
     }
 
     /// A conversion row's member: its `from` dependencies through the catalogue path, then the app's converter.
@@ -546,6 +615,40 @@ public final class AppModels {
 
     /// Stops the transfer. The store keeps the partial blob; Get resumes there.
     public func cancel() { installTask?.cancel() }
+
+    // MARK: - Quit
+
+    /// True while this app is downloading or converting a model.
+    public var hasRunningInstall: Bool { installTask != nil }
+
+    /// The answer for `applicationShouldTerminate`. With nothing running: `.terminateNow`. While a model downloads, asks
+    /// ("A model is downloading: quitting pauses it; it resumes next time" · Quit / Keep downloading): Quit records what
+    /// was running as paused (the next launch offers Resume; the partial files stay), stops the transfer and returns
+    /// `.terminateNow`; Keep downloading returns `.terminateCancel`. `ask` is the alert (a test passes its answer).
+    public func terminateReply(ask: (@MainActor (_ message: String, _ detail: String) -> Bool)? = nil) -> NSApplication.TerminateReply {
+        guard installTask != nil else { return .terminateNow }
+        let converting: Bool
+        if let id = runningInstall?.rowId, case .downloading(let p)? = activities[id] { converting = p.phase == .converting } else { converting = false }
+        let message = converting ? "A model is being converted" : "A model is downloading"
+        let detail = converting
+            ? "Quitting stops the conversion. Get starts it again next time."
+            : "Quitting pauses it; it resumes next time (the part already downloaded is kept)."
+        let quit = (ask ?? Self.alert)(message, detail)
+        guard quit else { return .terminateCancel }
+        if let r = runningInstall { store.savePausedDownloads([r]) }
+        installTask?.cancel()
+        return .terminateNow
+    }
+
+    private static let alert: @MainActor (String, String) -> Bool = { message, detail in
+        let a = NSAlert()
+        a.alertStyle = .warning
+        a.messageText = message
+        a.informativeText = detail
+        a.addButton(withTitle: "Quit")
+        a.addButton(withTitle: "Keep downloading")
+        return a.runModal() == .alertFirstButtonReturn
+    }
 
     /// Waits for the running install (tests, shutdown).
     public func waitForInstall() async { await installTask?.value }
@@ -643,6 +746,7 @@ public final class AppModels {
     nonisolated static func describe(_ error: Error) -> String {
         switch error {
         case StoreError.http(let c): return "The server answered \(c)."
+        case StoreError.downloadInProgress(let by): return "\(ExternalDownload.name(forBundleId: by)) is already downloading it."
         case StoreError.storeOffline(let v): return "The store volume \(v) is not reachable."
         case StoreError.integrity(let m): return "A downloaded file did not match its checksum (\(m)). Get downloads it again."
         case StoreError.catalogueRollback: return "The catalogue is older than the one already accepted."

@@ -169,6 +169,7 @@ extension ModelStore {
     /// resolved model.
     public func relocateBlobs(to newBlobRoot: URL) async throws {
         try await lockedBlobs { layout in try self.relocateLocked(from: layout, to: newBlobRoot) }
+        StoreChanges.post(root: rootLayout.root)
     }
 
     private func relocateLocked(from current: StoreLayout, to target: URL) throws {

@@ -38,7 +38,7 @@ public actor ModelStore {
     public func open() async throws {
         if opened { return }
         let layout = rootLayout
-        for dir in [layout.root, layout.manifestsDir, layout.leasesDir] { try BlobStore.makeDirectory(dir) }
+        for dir in [layout.root, layout.manifestsDir, layout.leasesDir, layout.downloadsDir] { try BlobStore.makeDirectory(dir) }
         try await lock.withExclusiveLock {
             AtomicFile.removeStaleTemporaries(in: layout.root)
             if let e = FileManager.default.enumerator(at: layout.manifestsDir, includingPropertiesForKeys: [.isDirectoryKey]) {
@@ -85,12 +85,14 @@ public actor ModelStore {
     public func mutateInstalls<T>(_ body: (inout Installs) throws -> T) async throws -> T {
         try await open()
         let url = layout.installsJSON
-        return try await lock.withExclusiveLock {
+        let result = try await lock.withExclusiveLock {
             var installs = try Self.readInstalls(url)
             let result = try body(&installs)
             try AtomicFile.write(try installs.canonicalData, to: url)
             return result
         }
+        StoreChanges.post(root: rootLayout.root)  // after the lock is released: readers reload at once (spec §4.4)
+        return result
     }
 
     /// open → lock → `body` (synchronous, runs while the store lock is held).

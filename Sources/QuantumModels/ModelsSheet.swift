@@ -277,6 +277,9 @@ private struct ModelRowView: View {
         return nil
     }
 
+    /// A download of this row that another app (or the Portal) is running (spec §4.4).
+    var external: ExternalDownload? { models.externalDownloads[row.id] }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: Theme.s3) {
@@ -335,7 +338,7 @@ private struct ModelRowView: View {
                             .shadow(color: chosen == v ? .black.opacity(0.4) : .clear, radius: 1.5, y: 1))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).disabled(downloading != nil)
+                    .buttonStyle(.plain).disabled(downloading != nil || external != nil)
                     .help(Self.hint(v))
                 }
             }
@@ -360,6 +363,8 @@ private struct ModelRowView: View {
             if downloading != nil {
                 Button { models.cancel() } label: { QButtonLabel(symbol: "xmark", title: "Cancel").font(Theme.fontSM()) }
                     .buttonStyle(QButtonStyle(kind: .danger))
+            } else if let x = external {
+                QTag("Downloading in \(x.appName)…", style: .acc, icon: "arrow.down")
             } else {
                 switch models.action(for: row) {
                 case .installed:
@@ -399,6 +404,21 @@ private struct ModelRowView: View {
                     QHint("You can close this sheet: the download continues and shows in the status bar. Cancel keeps what was downloaded; Get resumes there.")
                 }
             }
+        } else if let x = external {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: Theme.s2) {
+                    QProgressBar(fraction: x.fraction)
+                    Text("\(ModelsFormat.bytes(x.doneBytes)) / \(ModelsFormat.bytes(x.totalBytes))").font(Theme.mono).foregroundStyle(Theme.muted)
+                }
+                Text("Downloading \(x.variant.rawValue) in \(x.appName)…").font(Theme.fontXS()).foregroundStyle(Theme.muted)
+                QHint("\(x.appName) is downloading this model. It shows as installed here when that finishes; nothing is downloaded twice.")
+            }
+        } else if case .paused(let v)? = activity {
+            Banner(kind: .info, symbol: "pause.circle", strong: "Download paused.",
+                   rest: "\(row.title) \(v.rawValue) stopped when you quit. What was downloaded is kept; Resume continues there.",
+                   compact: true,
+                   trailing: AnyView(Button { models.get(row.id) } label: { QButtonLabel(symbol: "arrow.down", title: "Resume").font(Theme.fontSM()) }
+                       .buttonStyle(QButtonStyle(kind: .primary)).disabled(!models.canDownload || models.isInstalling)))
         } else if case .issue(let issue)? = activity {
             issueBanner(issue)
         } else if let inst = row.installedVariant, inst != chosen, !row.isFixed, let size = row.sizes[chosen] {
