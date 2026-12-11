@@ -99,3 +99,7 @@ TEST_MEM_LIMIT_GB=8 scripts/swift-test-guarded.sh -c release
 ```
 
 After a run, `pgrep -fl swiftpm-testing-helper` must print nothing.
+
+## License
+
+Apache License 2.0, see [LICENSE](LICENSE). Model weights downloaded through the store keep their own licences (shown and accepted in the apps).
