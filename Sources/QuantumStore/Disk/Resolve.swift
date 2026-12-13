@@ -26,6 +26,21 @@ extension ModelManifest {
 }
 
 extension ModelStore {
+    /// Reads an installed manifest file: its bytes must hash to `expectedSha256`; a newer schema major, or a manifest that
+    /// `requires.storeClient` above this client's, is `updateRequired` (for that model only); anything else that does not
+    /// decode is `corrupt`.
+    static func loadManifest(at url: URL, expectedSha256: String) throws -> ModelManifest {
+        guard let bytes = try? Data(contentsOf: url), CanonicalJSON.sha256Hex(bytes) == expectedSha256 else {
+            throw StoreError.corrupt(path: url.path)
+        }
+        let manifest: ModelManifest
+        do { manifest = try ModelManifest.decode(from: bytes) } catch let e as StoreError { throw e } catch {
+            throw StoreError.corrupt(path: url.path)
+        }
+        try StoreClient.require(manifest)
+        return manifest
+    }
+
     /// Picks the highest installed release ≥ the app's `minRelease` for (modelId, variant), adds it to
     /// this process's lease and returns the blob URLs (spec §5.2). Selection, manifest check and lease
     /// write happen under the store lock, so GC cannot interleave.
@@ -42,9 +57,7 @@ extension ModelStore {
             else { throw StoreError.notInstalled(modelId: modelId, variant: variant, minRelease: req.minRelease) }
 
             let path = layout.manifestURL(modelId: modelId, variant: variant, release: entry.release)
-            guard let bytes = try? Data(contentsOf: path), CanonicalJSON.sha256Hex(bytes) == entry.manifestSha256,
-                  let manifest = try? ModelManifest.decode(from: bytes)
-            else { throw StoreError.corrupt(path: path.path) }
+            let manifest = try Self.loadManifest(at: path, expectedSha256: entry.manifestSha256)
 
             var files: [String: URL] = [:]
             for r in manifest.allFileRecords { files[r.path] = try BlobStore(layout: layout).url(for: r.sha256) }

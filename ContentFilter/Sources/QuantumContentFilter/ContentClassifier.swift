@@ -246,11 +246,17 @@ public final class ContentClassifier: @unchecked Sendable {
     /// NSFW probability, P(medium) + P(high). **Fails closed**: an image that cannot be read scores 1.0.
     public func score(image: CGImage) -> Float {
         guard let p = try? probabilities(image: image) else { return 1 }
-        return Self.nsfwScore(p)
+        return Self.sanitized(Self.nsfwScore(p))
     }
 
-    /// `score >= threshold` (the benchmark's rule).
-    public static func isFlagged(_ score: Float, threshold: Float = defaultThreshold) -> Bool { score >= threshold }
+    /// A score that is not a finite number (a non-finite logit) is a verdict nobody can trust: it reads as 1 (flagged).
+    public static func sanitized(_ score: Float) -> Float { score.isFinite ? score : 1 }
+
+    /// `score >= threshold` (the benchmark's rule). A non-finite score is flagged: `NaN >= x` is false, which would read as clean.
+    public static func isFlagged(_ score: Float, threshold: Float = defaultThreshold) -> Bool { sanitized(score) >= threshold }
+
+    /// The running maximum of a clip: `max` ignores a NaN operand, so each frame score goes through `sanitized` first.
+    public static func accumulate(_ best: Float, frameScore: Float) -> Float { max(best, sanitized(frameScore)) }
 
     public func isFlagged(image: CGImage, threshold: Float = defaultThreshold) -> Bool {
         Self.isFlagged(score(image: image), threshold: threshold)
@@ -293,7 +299,7 @@ public final class ContentClassifier: @unchecked Sendable {
         var best: Float = 0
         for i in Self.videoSampleIndices(frameCount: frameCount) {
             guard let img = try frame(i) else { return 1 }
-            best = max(best, score(image: img))
+            best = Self.accumulate(best, frameScore: score(image: img))
             if stopAtFlagged && Self.isFlagged(best, threshold: threshold) { break }
         }
         return best

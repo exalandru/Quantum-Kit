@@ -14,6 +14,8 @@ public actor ModelStore {
     /// Layout with `blobRoot == root`: where metadata and the lock live.
     nonisolated let rootLayout: StoreLayout
     nonisolated let blobState: OSAllocatedUnfairLock<BlobRootState>
+    /// Free bytes of the volume holding a URL (nil: unknown). Asked with the live blob root by `install`'s pre-flight.
+    nonisolated let freeSpace: @Sendable (URL) -> Int64?
     private var opened = false
 
     /// Current layout (the blob root as of the last resolution).
@@ -21,7 +23,9 @@ public actor ModelStore {
     /// Blob store over the current blob root.
     public nonisolated var blobs: BlobStore { BlobStore(layout: layout) }
 
-    public init(layout: StoreLayout, bundleId: String = Bundle.main.bundleIdentifier ?? "unknown") {
+    public init(layout: StoreLayout, bundleId: String = Bundle.main.bundleIdentifier ?? "unknown",
+                freeSpace: @escaping @Sendable (URL) -> Int64? = { StoreVolume.availableBytes(at: $0) }) {
+        self.freeSpace = freeSpace
         self.rootLayout = StoreLayout(root: layout.root)
         self.blobState = OSAllocatedUnfairLock(initialState: BlobRootState(layout: layout))
         self.bundleId = bundleId
@@ -36,6 +40,7 @@ public actor ModelStore {
     /// siblings, resolves the blob root and finishes a pending blob-relocation cleanup, under the lock.
     /// Succeeds for metadata even when the blob root is offline. Idempotent.
     public func open() async throws {
+        try requireClientAllowed()  // before anything is read or written; every call, since another app may raise `minClient`
         if opened { return }
         let layout = rootLayout
         for dir in [layout.root, layout.manifestsDir, layout.leasesDir, layout.downloadsDir] { try BlobStore.makeDirectory(dir) }
@@ -48,6 +53,8 @@ public actor ModelStore {
                 }
                 for d in dirs { AtomicFile.removeStaleTemporaries(in: d) }
             }
+            // Leftovers of an interrupted atomic write in the other metadata directories (`<name>.json.tmp-<uuid>` only).
+            for dir in [layout.leasesDir, layout.downloadsDir] { AtomicFile.removeStaleAtomicTemporaries(in: dir) }
             let fm = FileManager.default
             if !fm.fileExists(atPath: layout.storeJSON.path) {
                 let info = StoreInfo(createdAt: ISO8601DateFormatter().string(from: Date()))
@@ -76,9 +83,23 @@ public actor ModelStore {
     /// Throws `storeOffline` unless the blob root is reachable.
     func requireOnline() async throws { try await lockedBlobs { _ in () } }
 
+    /// Brings this handle's blob root in line with `store.json` (another process may have moved the blobs) so that
+    /// `layout` is the live one. A store that is offline, or that asks for a newer client, leaves `layout` as it was.
+    public func refreshBlobRoot() async {
+        _ = try? await lockedBlobs { _ in () }
+    }
+
     /// Reads `installs.json` without taking the lock (writers replace it atomically).
     public func installs() async throws -> Installs {
-        try Self.readInstalls(layout.installsJSON)
+        try requireClientAllowed()
+        return try Self.readInstalls(layout.installsJSON)
+    }
+
+    /// Throws `StoreError.updateRequired` when `store.json` asks for a newer client than this one (`minClient`, or a
+    /// newer schema major). Reads the raw file; a missing or unreadable `store.json` is not this check's business.
+    nonisolated func requireClientAllowed() throws {
+        guard let data = try? Data(contentsOf: rootLayout.storeJSON), let tree = try? JSONValue(jsonData: data) else { return }
+        try StoreClient.requireAllowed(storeJSON: tree)
     }
 
     /// lock → read `installs.json` → `body` → canonical encode → atomic write → unlock.
@@ -86,9 +107,10 @@ public actor ModelStore {
         try await open()
         let url = layout.installsJSON
         let result = try await lock.withExclusiveLock {
-            var installs = try Self.readInstalls(url)
+            let document = try InstallsDocument.read(url)
+            var installs = document.installs
             let result = try body(&installs)
-            try AtomicFile.write(try installs.canonicalData, to: url)
+            try AtomicFile.write(try document.encoded(installs), to: url)  // keeps what this client does not understand
             return result
         }
         StoreChanges.post(root: rootLayout.root)  // after the lock is released: readers reload at once (spec §4.4)
@@ -101,13 +123,7 @@ public actor ModelStore {
         return try await lock.withExclusiveLock(body)
     }
 
-    static func readInstalls(_ url: URL) throws -> Installs {
-        let data: Data
-        do { data = try Data(contentsOf: url) } catch let e as NSError {
-            throw StoreError.io(errno: e.domain == NSPOSIXErrorDomain ? Int32(e.code) : ENOENT, path: url.path)
-        }
-        do { return try Installs.decode(from: data) } catch { throw StoreError.corrupt(path: url.path) }
-    }
+    static func readInstalls(_ url: URL) throws -> Installs { try InstallsDocument.read(url).installs }
 
     /// Removes the requirement of `app` for (modelId, variant). Does not run GC.
     public func removeRequirement(app: String, modelId: String, variant: Variant) async throws {

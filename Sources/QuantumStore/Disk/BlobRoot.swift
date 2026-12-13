@@ -61,11 +61,28 @@ extension ModelStore {
         do { data = try Data(contentsOf: url) } catch let e as NSError {
             throw StoreError.io(errno: e.domain == NSPOSIXErrorDomain ? Int32(e.code) : ENOENT, path: url.path)
         }
-        do { return try StoreInfo.decode(from: data) } catch { throw StoreError.corrupt(path: url.path) }
+        do { return try StoreInfo.decode(from: data) } catch let e as StoreError { throw e } catch { throw StoreError.corrupt(path: url.path) }
     }
 
+    /// Writes `store.json` from `info`, keeping every field of the file on disk that this client does not own (a newer
+    /// client's `minClient`, a future flag): `info` replaces the fields `StoreInfo` has, and removes the ones it dropped.
     nonisolated func writeInfoLocked(_ info: StoreInfo) throws {
-        try AtomicFile.write(try info.canonicalData, to: rootLayout.storeJSON)
+        let url = rootLayout.storeJSON
+        let owned = try Self.ownedFields(info)
+        var object: [String: JSONValue] = [:]
+        if let data = try? Data(contentsOf: url), let tree = try? JSONValue(jsonData: data), case .object(let raw) = tree {
+            object = raw
+            if let before = try? StoreInfo(jsonValue: tree) {
+                for name in try Self.ownedFields(before).keys where owned[name] == nil { object[name] = nil }
+            }
+        }
+        for (name, value) in owned { object[name] = value }
+        try AtomicFile.write(CanonicalJSON.encode(.object(object)), to: url)
+    }
+
+    private nonisolated static func ownedFields(_ info: StoreInfo) throws -> [String: JSONValue] {
+        guard case .object(let o) = try JSONValue(jsonData: JSONEncoder().encode(info)) else { return [:] }
+        return o
     }
 
     // MARK: Resolution (call with the store lock held)
@@ -225,7 +242,7 @@ extension ModelStore {
                     throw StoreError.busy
                 }
             } else if let pid = LeaseFiles.pid(fromFileName: name), LeaseFiles.pidExists(pid) {
-                throw StoreError.unreadableLease(path: url.path)
+                throw LeaseFiles.unreadableError(url)
             }
         }
     }

@@ -201,7 +201,9 @@ private struct ListStep: View {
     }
 
     @ViewBuilder var topBanner: some View {
-        if models.reachability == .offline {
+        if let text = models.updateRequiredText {
+            Banner(kind: .warn, symbol: "arrow.down.circle", strong: "Update \(models.app.name).", rest: text)
+        } else if models.reachability == .offline {
             Banner(kind: .warn, symbol: "wifi.slash", strong: "Can't reach the model catalogue.",
                    rest: "Installed models keep working. Downloads are available again when you're back online.",
                    trailing: AnyView(Button { Task { await models.refreshCatalogue() } } label: {
@@ -210,6 +212,9 @@ private struct ListStep: View {
         } else if let f = models.focus, let rowId = models.focusedRowId, models.row(rowId)?.installedVariant == nil {
             let (a, b) = splitReason(f.reason)
             Banner(kind: .info, symbol: "info.circle", strong: a, rest: b)
+        }
+        if let line = models.newerVersionNotice {
+            Text(line).font(Theme.fontXS()).foregroundStyle(Theme.faint).accessibilityIdentifier("models.newerVersion")
         }
     }
 

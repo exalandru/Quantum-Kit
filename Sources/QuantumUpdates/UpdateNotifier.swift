@@ -28,7 +28,7 @@ public final class UpdateNotifier {
     @ObservationIgnored private var started = false
 
     public init(app: UpdateApp, checker: UpdateChecker?, portal: PortalDetector = .system()) {
-        self.app = app; self.checker = checker; self.portal = portal; self.isEnabled = checker?.enabled ?? true; self.testVersions = checker?.testVersions ?? true
+        self.app = app; self.checker = checker; self.portal = portal; self.isEnabled = checker?.enabled ?? true; self.testVersions = checker?.testVersions ?? false
     }
 
     /// The notifier of the running app: the bundle's version, the app's `UserDefaults`, GitHub. With `QUANTUM_UPDATE_FAKE_LATEST=<tag>`

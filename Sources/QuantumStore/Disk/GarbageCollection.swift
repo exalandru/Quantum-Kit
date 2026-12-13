@@ -35,7 +35,8 @@ extension ModelStore {
 
     private static func collectLocked(layout: StoreLayout, now: Date) throws -> GCReport {
         var report = GCReport()
-        var installs = try readInstalls(layout.installsJSON)
+        let document = try InstallsDocument.read(layout.installsJSON)
+        var installs = document.installs
 
         // Leases: live ones protect manifests and in-flight blobs; the others are deleted.
         var leasedManifests = Set<String>(), leasedDigests = Set<String>()
@@ -52,7 +53,7 @@ extension ModelStore {
             } else if let pid = LeaseFiles.pid(fromFileName: name), LeaseFiles.pidExists(pid) {
                 // Unreadable lease of a running process (e.g. a newer lease schema written by a newer
                 // app): what it protects is unknown, so GC must not delete anything (fail closed).
-                throw StoreError.unreadableLease(path: url.path)
+                throw LeaseFiles.unreadableError(url)
             } else {
                 deadLeases.append(url)
             }
@@ -66,23 +67,40 @@ extension ModelStore {
                 .max { $0.release < $1.release }
             if let top { live.insert(top.manifestSha256) }
         }
+        // A requirement this client cannot decode (a newer writer's) still protects what it names: every installed release
+        // of its model. One that does not even name a model makes GC refuse (fail closed).
+        for foreign in document.foreignRequirements {
+            guard let modelId = foreign.raw["modelId"]?.stringValue else { throw StoreError.corrupt(path: layout.installsJSON.path) }
+            for e in installs.installed where e.modelId == modelId { live.insert(e.manifestSha256) }
+        }
         let kept = installs.installed.filter { live.contains($0.manifestSha256) }
         let dropped = installs.installed.filter { !live.contains($0.manifestSha256) }
 
-        // Plan first: the digests of every kept manifest (an unreadable one aborts before any deletion).
+        // Plan first: the digests of every kept manifest (an unreadable one aborts before any deletion). A manifest this
+        // client cannot fully decode is read from its raw JSON (`files[].sha256`); only when even that is impossible does
+        // GC refuse (K-I6). Entries of `installs.json` this client cannot decode are always kept, with their blobs.
         var referenced = leasedDigests
         for e in kept {
             let url = layout.manifestURL(modelId: e.modelId, variant: e.variant, release: e.release)
-            guard let bytes = try? Data(contentsOf: url), CanonicalJSON.sha256Hex(bytes) == e.manifestSha256,
-                  let m = try? ModelManifest.decode(from: bytes)
+            guard let bytes = try? Data(contentsOf: url), CanonicalJSON.sha256Hex(bytes) == e.manifestSha256
             else { throw StoreError.corrupt(path: url.path) }
-            referenced.formUnion(digests(of: m))
+            if let m = try? ModelManifest.decode(from: bytes) {
+                referenced.formUnion(digests(of: m))
+            } else {
+                referenced.formUnion(try InstallsDocument.rawDigests(ofManifest: bytes, path: url.path))
+            }
+        }
+        var foreignManifestPaths = Set<String>()
+        for foreign in document.foreignInstalled {
+            let (url, digests) = try InstallsDocument.foreignManifest(foreign.raw, layout: layout, installsPath: layout.installsJSON.path)
+            referenced.formUnion(digests)
+            foreignManifestPaths.insert(url.path)
         }
 
         // 1. installs.json first, then the manifest files (a crash leaves orphans, never dangling entries).
         if !dropped.isEmpty {
             installs.installed = kept
-            try AtomicFile.write(try installs.canonicalData, to: layout.installsJSON)
+            try AtomicFile.write(try document.encoded(installs), to: layout.installsJSON)
         }
         for e in dropped {
             let url = layout.manifestURL(modelId: e.modelId, variant: e.variant, release: e.release)
@@ -91,6 +109,7 @@ extension ModelStore {
         }
         // Orphans: manifest files without an `installed` entry.
         let keptPaths = Set(kept.map { layout.manifestURL(modelId: $0.modelId, variant: $0.variant, release: $0.release).path })
+            .union(foreignManifestPaths)
         for model in listing(layout.manifestsDir) {
             let modelDir = layout.manifestsDir.appendingPathComponent(model, isDirectory: true)
             for variant in listing(modelDir) {

@@ -36,6 +36,8 @@ public final class AppModels {
     @ObservationIgnored private var reloading = false
     @ObservationIgnored private var reloadAgain = false
     @ObservationIgnored private var foreignDownloads: [DownloadRecord] = []
+    /// The last catalogue refresh ended in `updateRequired`: a reload keeps `updateReason` until a refresh succeeds.
+    @ObservationIgnored private var catalogueRefreshWasRefused = false
     /// What the running install is for, so a quit can record it as paused.
     @ObservationIgnored private var runningInstall: PausedDownload?
     /// Called on the main actor after a reload that another process's change triggered (`observeStore`). An app that keeps
@@ -58,6 +60,17 @@ public final class AppModels {
     public private(set) var externalDownloads: [String: ExternalDownload] = [:]
     public private(set) var reachability: CatalogueReachability = .unknown
     public private(set) var catalogueError: String?
+    /// Entries of the catalogue this app cannot fully understand (a newer writer's), left out of the rows: the sheet says
+    /// "N models need a newer version of <app>".
+    public private(set) var skippedModelCount = 0
+    /// Why Get is off although the network is fine: the catalogue or the store needs a newer version of this app.
+    public private(set) var updateReason: UpdateReason?
+    /// True while the catalogue or the store needs a newer version of this app (distinct from offline).
+    public var updateRequired: Bool { updateReason != nil }
+    /// The sentence for `updateRequired`: cause, then what to do.
+    public var updateRequiredText: String? { updateReason.map { Self.updateText($0, appName: app.name) } }
+    /// "N models need a newer version of <app>.", nil when nothing was left out.
+    public var newerVersionNotice: String? { Self.newerVersionLine(count: skippedModelCount, appName: app.name) }
     public private(set) var volumeName = "disk"
     public private(set) var freeBytes: Int64 = 0
     public private(set) var usedBytes: Int64 = 0
@@ -76,7 +89,7 @@ public final class AppModels {
     public var effectiveVolumeName: String { preview?.volumeName ?? volumeName }
     public var isInstalling: Bool { installTask != nil }
     /// Get / Switch are available only while the catalogue is not known to be unreachable.
-    public var canDownload: Bool { reachability != .offline }
+    public var canDownload: Bool { reachability != .offline && !updateRequired }
     public var effectiveUsedBytes: Int64 { preview?.usedBytes ?? usedBytes }
     public var effectiveFreeBytes: Int64 { preview?.freeBytes ?? freeBytes }
 
@@ -167,13 +180,31 @@ public final class AppModels {
 
     /// Re-reads `installs.json`, the cached catalogue, the installed manifests and free space.
     public func reload() async {
-        installs = (try? await store.installs()) ?? Installs(requirements: [], installed: [])
-        catalogue = (try? await catalogueClient.cached(store: store)) ?? catalogue
-        blobs = InstalledBlobs.load(layout: store.layout, installs: installs)
+        await store.refreshBlobRoot()  // the live blob root: another app may have moved the blobs
+        var needsUpdate: UpdateReason?
+        do { installs = try await store.installs() } catch {
+            installs = Installs(requirements: [], installed: [])
+            if case StoreError.updateRequired(let reason) = error { needsUpdate = reason }
+        }
+        do { catalogue = try await catalogueClient.cached(store: store) ?? catalogue } catch {
+            if case StoreError.updateRequired(let reason) = error { needsUpdate = needsUpdate ?? reason }
+        }
+        if let needsUpdate { updateReason = needsUpdate } else if !catalogueRefreshWasRefused { updateReason = nil }
+        skippedModelCount = catalogue?.skippedEntryCount ?? 0
+        let layout = store.layout
+        blobs = InstalledBlobs.load(layout: layout, installs: installs)
         foreignDownloads = store.activeDownloads(excludingOwn: true)
-        freeBytes = freeSpace(store.layout.root)
-        volumeName = VolumeInfo.read(at: Self.existingAncestor(store.layout.root)).name ?? "disk"
+        let volume = Self.blobVolume(layout: layout, freeSpace: freeSpace,
+                                     volumeName: { VolumeInfo.read(at: AppModels.existingAncestor($0)).name })
+        freeBytes = volume.free
+        volumeName = volume.name
         rebuild()
+    }
+
+    /// Free bytes and name of the volume holding the BLOBS (`layout.blobRoot`), not the metadata root: after a Move Store the
+    /// two differ. `freeSpace` and `volumeName` are asked about the blob root and about nothing else.
+    nonisolated static func blobVolume(layout: StoreLayout, freeSpace: (URL) -> Int64, volumeName: (URL) -> String?) -> (free: Int64, name: String) {
+        (StoreVolume.freeBytes(layout: layout, freeSpace: { freeSpace($0) }) ?? 0, StoreVolume.name(layout: layout, volumeName: volumeName) ?? "disk")
     }
 
     /// Fetches the catalogue (rollback-protected by the store). On failure the cached catalogue stays and Get is disabled.
@@ -181,10 +212,16 @@ public final class AppModels {
         do {
             catalogue = try await catalogueClient.refresh(store: store, transport: transport)
             reachability = .online; catalogueError = nil
+            catalogueRefreshWasRefused = false
         } catch is CancellationError {
             return
+        } catch StoreError.updateRequired(let reason) {
+            // The server answered and the data is fine: this app is too old for it. Not offline, not corrupt.
+            reachability = .online; updateReason = reason; catalogueRefreshWasRefused = true
+            catalogueError = Self.updateText(reason, appName: app.name)
         } catch {
-            reachability = .offline; catalogueError = Self.describe(error)
+            reachability = .offline; catalogueError = Self.describe(error, appName: app.name, context: .catalogue)
+            catalogueRefreshWasRefused = false
         }
         await reload()
     }
@@ -520,13 +557,6 @@ public final class AppModels {
             activities[row.id] = nil
         } catch StoreError.licenseDeclined {
             activities[row.id] = nil
-        } catch StoreError.http(let code) where code == 401 || code == 403 {
-            activities[row.id] = nil
-            if let e = entry(row.modelIds[0]) {
-                let content = Self.acceptanceContent(entry: e, variant: v)
-                licenseRequest = LicenseRequest(rowId: row.id, modelId: e.modelId, content: content, text: nil,
-                                                needsHFSignIn: true, hfSignedIn: hfSignedIn)
-            }
         } catch StoreError.downloadInProgress(let by) {
             // Raced another process to the same download (its record was not in our last reload): show it, do not fail.
             activities[row.id] = nil
@@ -534,8 +564,21 @@ public final class AppModels {
             if externalDownloads[row.id] == nil {
                 activities[row.id] = .issue(.failed("\(ExternalDownload.name(forBundleId: by)) is already downloading it."))
             }
+        } catch StoreError.notEnoughSpace(let needed?, let free?, let volume) {
+            activities[row.id] = .issue(.notEnoughSpace(needed: needed, free: free, volume: volume ?? effectiveVolumeName))
         } catch {
-            activities[row.id] = .issue(.failed(Self.describe(error)))
+            let gated = row.modelIds.compactMap { entry($0) }.first { $0.license.acceptance != .none }
+            switch Self.installFailure(error, gated: gated != nil, appName: app.name) {
+            case .signIn:
+                activities[row.id] = nil
+                if let e = gated ?? entry(row.modelIds[0]) {
+                    let content = Self.acceptanceContent(entry: e, variant: v)
+                    licenseRequest = LicenseRequest(rowId: row.id, modelId: e.modelId, content: content, text: nil,
+                                                    needsHFSignIn: true, hfSignedIn: hfSignedIn)
+                }
+            case .message(let text):
+                activities[row.id] = .issue(.failed(text))
+            }
         }
         // Reload BEFORE the flag drops: a caller polling `isInstalling` (QU's `ModelSource.install`) reads the rows the
         // moment it turns false and must find the finished install there, not the pre-install `installs`.
@@ -743,16 +786,51 @@ public final class AppModels {
 
     // MARK: - Messages
 
-    nonisolated static func describe(_ error: Error) -> String {
-        switch error {
-        case StoreError.http(let c): return "The server answered \(c)."
-        case StoreError.downloadInProgress(let by): return "\(ExternalDownload.name(forBundleId: by)) is already downloading it."
-        case StoreError.storeOffline(let v): return "The store volume \(v) is not reachable."
-        case StoreError.integrity(let m): return "A downloaded file did not match its checksum (\(m)). Get downloads it again."
-        case StoreError.catalogueRollback: return "The catalogue is older than the one already accepted."
-        case StoreError.catalogueConflict, StoreError.notCanonical: return "The catalogue could not be verified."
-        case let e as LocalizedError: return e.errorDescription ?? String(describing: e)
-        default: return (error as NSError).domain == NSURLErrorDomain ? "No connection to the model catalogue." : String(describing: error)
+    /// Where a failure happened: a catalogue refresh, or the install (manifest and blob downloads).
+    enum FailureContext { case catalogue, download }
+
+    /// What a failed install does next: open the Hugging Face sign-in sheet, or show this sentence on the row.
+    enum InstallFailure: Equatable { case signIn, message(String) }
+
+    /// Only a 401, or a 403 on a model whose catalogue entry asks for acceptance (`gated`: not `acceptance: none`), is a
+    /// sign-in problem. Every other status has its own sentence.
+    nonisolated static func installFailure(_ error: Error, gated: Bool, appName: String) -> InstallFailure {
+        if case StoreError.http(let code) = error {
+            if code == 401 || (code == 403 && gated) { return .signIn }
+            if code == 403 { return .message("Hugging Face refused the download. Try again later. If it keeps failing, check your connection or VPN.") }
         }
+        return .message(describe(error, appName: appName, context: .download))
+    }
+
+    nonisolated static func newerVersionLine(count: Int, appName: String) -> String? {
+        count <= 0 ? nil : count == 1 ? "1 model needs a newer version of \(appName)." : "\(count) models need a newer version of \(appName)."
+    }
+
+    nonisolated static func updateText(_ reason: UpdateReason, appName: String) -> String {
+        switch reason {
+        case .schema(let schema) where schema.contains("catalog"):
+            return "This version of \(appName) cannot read the model catalogue any more. Update \(appName) in Quantum Portal, then try again."
+        case .schema, .minClient:
+            return "The model store needs a newer version of \(appName). Update \(appName) in Quantum Portal, then try again."
+        case .storeClient:
+            return "This model needs a newer version of \(appName). Update \(appName) in Quantum Portal, then try again."
+        }
+    }
+
+    nonisolated static func describe(_ error: Error, appName: String = "the app", context: FailureContext = .download) -> String {
+        switch error {
+        case StoreError.downloadInProgress(let by): return "\(ExternalDownload.name(forBundleId: by)) is already downloading it."
+        case StoreError.updateRequired(let reason): return updateText(reason, appName: appName)
+        case StoreError.http where context == .catalogue:
+            return "The model catalogue could not be loaded right now. Try again later."
+        default: break
+        }
+        if (error as NSError).domain == NSURLErrorDomain {
+            return context == .catalogue
+                ? "No connection to the model catalogue. Check your connection, then press Retry."
+                : "The connection dropped. Press Get to resume where it stopped."
+        }
+        if let e = error as? LocalizedError, let text = e.errorDescription { return text }
+        return "Something went wrong. Try again. If it keeps failing, quit and reopen the app."
     }
 }

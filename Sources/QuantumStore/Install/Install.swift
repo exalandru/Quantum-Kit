@@ -55,6 +55,7 @@ extension ModelStore {
         do { tree = try JSONValue(jsonData: manifestBytes) } catch { throw StoreError.notCanonical }
         guard CanonicalJSON.encode(tree) == manifestBytes else { throw StoreError.notCanonical }
         let manifest = try ModelManifest.decode(from: manifestBytes)
+        try StoreClient.require(manifest)  // `requires.storeClient` above this client: updateRequired for this model only
         try manifest.validate()
         guard manifest.modelId == entry.modelId else { throw StoreError.manifestMismatch("modelId \(manifest.modelId)") }
         guard manifest.variant == variant else { throw StoreError.manifestMismatch("variant \(manifest.variant.rawValue)") }
@@ -75,6 +76,13 @@ extension ModelStore {
             }
         }
 
+        // 2b. Space: refuse before the license prompt and before the first byte when the missing bytes do not fit on the
+        // volume of the live blob root (parts already on disk count as written).
+        let plan = try Self.plannedFiles(manifest)
+        var distinct = Set<String>()
+        let bytesTotal = plan.reduce(into: Int64(0)) { if distinct.insert($1.sha256).inserted { $0 += $1.bytes } }
+        try preflightSpace(plan: plan)
+
         // 3. License.
         var acceptedAt: String?
         if manifest.license.acceptance == .clickThrough {
@@ -90,9 +98,6 @@ extension ModelStore {
         }
 
         // 4. Blobs, protected from GC by an install lease (spec §5.1b) from before the first download.
-        let plan = try Self.plannedFiles(manifest)
-        var distinct = Set<String>()
-        let bytesTotal = plan.reduce(into: Int64(0)) { if distinct.insert($1.sha256).inserted { $0 += $1.bytes } }
         guard let source = manifest.source else {  // validate() guarantees it for published/upstream
             throw StoreError.manifestMismatch("missing source")
         }
@@ -157,6 +162,23 @@ extension ModelStore {
     }
 
     // MARK: - Helpers
+
+    /// `notEnoughSpace` when the bytes still to write exceed the free space of the blob volume. Unknown free space (nil)
+    /// does not block: the write itself then fails with the same error on `ENOSPC`.
+    fileprivate func preflightSpace(plan: [PlannedFile]) throws {
+        let layout = self.layout
+        let store = BlobStore(layout: layout)
+        var seen = Set<String>()
+        let unique = plan.compactMap { f in seen.insert(f.sha256).inserted ? (sha256: f.sha256, bytes: f.bytes) : nil }
+        let needed = StoreVolume.missingBytes(
+            blobs: unique, contains: { store.contains($0) },
+            partBytes: { sha in
+                var st = stat()
+                return stat(layout.tmpDir.appendingPathComponent(sha + ".part").path, &st) == 0 ? Int64(st.st_size) : nil
+            })
+        guard needed > 0, let free = StoreVolume.freeBytes(layout: layout, freeSpace: freeSpace), needed > free else { return }
+        throw StoreError.notEnoughSpace(needed: needed, free: free, volume: StoreVolume.name(layout: layout))
+    }
 
     static func installedEntry(in installs: Installs, _ m: ModelManifest) -> InstalledModel? {
         installs.installed.first { $0.modelId == m.modelId && $0.variant == m.variant && $0.release == m.release }

@@ -38,6 +38,17 @@ enum LeaseFiles {
         return layout.leasesDir.appendingPathComponent("\(pid)-\(safe).json")
     }
 
+    /// What to throw for a lease file of a running process that cannot be decoded: `updateRequired` when it is a newer
+    /// schema major (the app that wrote it needs a newer Kit than this one reads), else `unreadableLease`. Either way the
+    /// caller refuses to delete anything: what that lease protects is unknown.
+    static func unreadableError(_ url: URL) -> StoreError {
+        if let data = try? Data(contentsOf: url), let tree = try? JSONValue(jsonData: data), let schema = tree["schema"]?.stringValue,
+           SchemaVersion.compare(schema, expected: Lease.schemaIdentifier) == .updateRequired {
+            return .updateRequired(.schema(schema))
+        }
+        return .unreadableLease(path: url.path)
+    }
+
     static func read(_ url: URL) -> Lease? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         return try? Lease.decode(from: data)

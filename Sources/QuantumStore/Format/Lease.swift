@@ -4,6 +4,7 @@ import Foundation
 /// multisets (one occurrence per `resolve` / per running install).
 public struct Lease: VersionedDocument, Hashable {
     public static let schemaIdentifier = "quantum-lease/1"
+    public static var schemaPolicy: SchemaPolicy { .tolerant }
     public var schema: String
     public var pid: Int
     /// `"<pbi_start_tvsec>.<pbi_start_tvusec zero-padded to 6>"`.

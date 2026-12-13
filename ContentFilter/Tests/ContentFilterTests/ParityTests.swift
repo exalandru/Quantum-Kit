@@ -42,7 +42,13 @@ enum Fx {
         if ProcessInfo.processInfo.environment["QUANTUM_CF_NO_STAGING"] == nil {
             cands.append("$QUANTUM_DEV_DATA/Projects/Quantum-Suite/QuantumPublish/build/staging/content-filter-freepik/\(store)/model")
         }
-        for c in cands where FileManager.default.fileExists(atPath: c) { return URL(fileURLWithPath: c) }
+        // A candidate counts only when the weights are really there: the file itself, or a folder holding `model.safetensors`
+        // (the staged folder stays behind, empty, once the model is published).
+        for c in cands {
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: c, isDirectory: &isDir) else { continue }
+            if !isDir.boolValue || FileManager.default.fileExists(atPath: c + "/model.safetensors") { return URL(fileURLWithPath: c) }
+        }
         return nil
     }
 
@@ -131,6 +137,26 @@ enum Fx {
         #expect(ContentClassifier.isFlagged(0.5) && ContentClassifier.isFlagged(0.9))
         #expect(!ContentClassifier.isFlagged(0.4999))
         #expect(ContentClassifier.isFlagged(0.3, threshold: 0.3) && !ContentClassifier.isFlagged(0.3, threshold: 0.7))
+    }
+
+    /// A non-finite score reads as flagged (pure function: no weights, no GPU). `NaN >= 0.5` is false, so before the fix it read clean.
+    @Test func nonFiniteScoreIsFlagged() {
+        #expect(ContentClassifier.isFlagged(.nan))
+        #expect(ContentClassifier.isFlagged(.infinity))
+        #expect(ContentClassifier.isFlagged(-.infinity))
+        #expect(ContentClassifier.isFlagged(.nan, threshold: 1))
+        #expect(ContentClassifier.sanitized(.nan) == 1 && ContentClassifier.sanitized(0.25) == 0.25)
+    }
+
+    /// `max(best, NaN)` ignores the NaN; the clip aggregation must not.
+    @Test func videoAggregationWithANaNFrameIsFlagged() {
+        var best: Float = 0
+        for frame: Float in [0.1, .nan, 0.2] { best = ContentClassifier.accumulate(best, frameScore: frame) }
+        #expect(best == 1)
+        #expect(ContentClassifier.isFlagged(best))
+        var clean: Float = 0
+        for frame: Float in [0.1, 0.3, 0.2] { clean = ContentClassifier.accumulate(clean, frameScore: frame) }
+        #expect(clean == 0.3 && !ContentClassifier.isFlagged(clean))
     }
 
     // MARK: weights needed

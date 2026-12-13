@@ -56,6 +56,22 @@ public enum AtomicFile {
         if fsync(dfd) != 0 { throw StoreError.last(dir) }
     }
 
+    /// Removes `<name>.json.tmp-<uuid>` files directly in `directory` (non-recursive), the exact shape `write` leaves behind
+    /// when the process dies between the temporary write and the rename. Stricter than `removeStaleTemporaries`: a record or
+    /// lease file whose own name contains `.tmp-` is never touched. Returns the removed paths.
+    @discardableResult
+    static func removeStaleAtomicTemporaries(in directory: URL) -> [String] {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
+        var removed: [String] = []
+        for name in names {
+            guard let r = name.range(of: ".json" + tmpMarker, options: .backwards),
+                  r.upperBound < name.endIndex, UUID(uuidString: String(name[r.upperBound...])) != nil else { continue }
+            let p = directory.appendingPathComponent(name).path
+            if unlink(p) == 0 { removed.append(p) }
+        }
+        return removed
+    }
+
     /// Removes `*.tmp-*` files directly in `directory` (non-recursive). Returns the removed paths.
     @discardableResult
     static func removeStaleTemporaries(in directory: URL) -> [String] {

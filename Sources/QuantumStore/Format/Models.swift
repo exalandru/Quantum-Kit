@@ -21,11 +21,17 @@ public enum ContentFilter: String, Codable, Sendable, CaseIterable { case requir
 
 // MARK: - Versioned document protocol
 
-/// A top-level document with a `schema` string. `decode(from:)` refuses an unknown schema major and
-/// ignores unknown fields.
+/// A top-level document with a `schema` string. `decode(from:)` applies the document's `schemaPolicy` (the exact
+/// identifier by default; `.tolerant` accepts any minor of the same major and reports a higher major as
+/// `StoreError.updateRequired`) and ignores unknown fields.
 public protocol VersionedDocument: Codable, Sendable {
     static var schemaIdentifier: String { get }
+    static var schemaPolicy: SchemaPolicy { get }
     var schema: String { get }
+}
+
+extension VersionedDocument {
+    public static var schemaPolicy: SchemaPolicy { .exact }
 }
 
 extension VersionedDocument {
@@ -33,7 +39,7 @@ extension VersionedDocument {
         guard let schema = value["schema"]?.stringValue else {
             throw FormatError.malformed("missing string field 'schema'")
         }
-        guard schema == schemaIdentifier else { throw FormatError.unsupportedSchema(schema) }
+        try SchemaVersion.require(schema, expected: schemaIdentifier, policy: schemaPolicy)
     }
 
     /// The value as a `JSONValue` tree.
@@ -200,6 +206,7 @@ public struct ComponentManifest: Codable, Sendable, Hashable {
 
 public struct ModelManifest: VersionedDocument, Hashable {
     public static let schemaIdentifier = "quantum-model/1"
+    public static var schemaPolicy: SchemaPolicy { .tolerant }
 
     public var schema: String
     public var modelId: String
@@ -303,14 +310,55 @@ public struct CatalogueEntry: Codable, Sendable, Hashable {
 
 public struct Catalogue: VersionedDocument, Hashable {
     public static let schemaIdentifier = "quantum-catalog/1"
+    public static var schemaPolicy: SchemaPolicy { .tolerant }
     public var schema: String
     public var sequence: Int
     public var generatedAt: String
+    /// The entries this client understands. An entry it cannot fully understand is not here (see `skippedEntryCount`).
     public var models: [CatalogueEntry]
+    /// How many entries of the document were left out because this client cannot fully understand them (an unknown
+    /// `origin` / `acceptance`, a missing required field, a wrong type, no known variant). Not part
+    /// of the JSON: it is a property of the reader. The Models sheet says "N models need a newer version of <app>".
+    public var skippedEntryCount: Int
+
+    private enum CodingKeys: String, CodingKey { case schema, sequence, generatedAt, models }
+
     public init(schema: String = Catalogue.schemaIdentifier, sequence: Int, generatedAt: String,
-                models: [CatalogueEntry]) {
+                models: [CatalogueEntry], skippedEntryCount: Int = 0) {
         self.schema = schema; self.sequence = sequence
-        self.generatedAt = generatedAt; self.models = models
+        self.generatedAt = generatedAt; self.models = models; self.skippedEntryCount = skippedEntryCount
+    }
+
+    /// Per-entry tolerant: the document-level fields are required, every entry is decoded on its own and an entry that
+    /// fails is skipped and counted, never defaulted (an unknown `acceptance` is never read as `none`).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try c.decode(String.self, forKey: .schema)
+        sequence = try c.decode(Int.self, forKey: .sequence)
+        generatedAt = try c.decode(String.self, forKey: .generatedAt)
+        let raw = try c.decode([JSONValue].self, forKey: .models)
+        var kept: [CatalogueEntry] = []
+        var skipped = 0
+        for element in raw {
+            if let entry = CatalogueEntry.decodeKnown(element) { kept.append(entry) } else { skipped += 1 }
+        }
+        models = kept; skippedEntryCount = skipped
+    }
+}
+
+extension CatalogueEntry {
+    /// The entry this client can fully understand, or nil. Variant keys that are not a `Variant` are dropped from the
+    /// entry (they stay out of the UI); an entry left with no known variant is nil. (The model id rules stay in `validate()`.)
+    static func decodeKnown(_ element: JSONValue) -> CatalogueEntry? {
+        guard case .object(var object) = element else { return nil }
+        if case .object(let variants)? = object["variants"], !variants.isEmpty {
+            let known = variants.filter { Variant(rawValue: $0.key) != nil }
+            if known.isEmpty { return nil }
+            object["variants"] = .object(known)
+        }
+        guard let data = try? JSONEncoder().encode(JSONValue.object(object)),
+              let entry = try? JSONDecoder().decode(CatalogueEntry.self, from: data) else { return nil }
+        return entry
     }
 }
 
@@ -349,6 +397,7 @@ public struct AppRequirements: VersionedDocument, Hashable {
 
 public struct StoreInfo: VersionedDocument, Hashable {
     public static let schemaIdentifier = "quantum-store/1"
+    public static var schemaPolicy: SchemaPolicy { .tolerant }
     public var schema: String
     /// Base64 of the security-scoped bookmark of the relocated blob root; absent/null when not relocated.
     public var blobRootBookmark: String?
@@ -397,11 +446,42 @@ public struct InstalledModel: Codable, Sendable, Hashable {
 
 public struct Installs: VersionedDocument, Hashable {
     public static let schemaIdentifier = "quantum-installs/1"
+    public static var schemaPolicy: SchemaPolicy { .tolerant }
     public var schema: String
     public var requirements: [InstallRequirement]
     public var installed: [InstalledModel]
     public init(schema: String = Installs.schemaIdentifier, requirements: [InstallRequirement],
                 installed: [InstalledModel]) {
         self.schema = schema; self.requirements = requirements; self.installed = installed
+    }
+
+    private enum CodingKeys: String, CodingKey { case schema, requirements, installed }
+
+    /// The entries this client understands. An entry it cannot decode (an unknown variant, a missing field) is not
+    /// listed here; `ModelStore` keeps its raw JSON and writes it back untouched (`InstallsDocument`).
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        schema = try c.decode(String.self, forKey: .schema)
+        requirements = EntryDecoding.split(try c.decode([JSONValue].self, forKey: .requirements)).known.map(\.value)
+        installed = EntryDecoding.split(try c.decode([JSONValue].self, forKey: .installed)).known.map(\.value)
+    }
+}
+
+/// Entry-by-entry decoding of an array whose elements a newer writer may extend.
+enum EntryDecoding {
+    struct Known<T> { var value: T; var raw: JSONValue }
+    struct Foreign { var index: Int; var raw: JSONValue }
+
+    static func split<T: Decodable>(_ elements: [JSONValue]) -> (known: [Known<T>], foreign: [Foreign]) {
+        var known: [Known<T>] = []
+        var foreign: [Foreign] = []
+        for (index, element) in elements.enumerated() {
+            if let data = try? JSONEncoder().encode(element), let value = try? JSONDecoder().decode(T.self, from: data) {
+                known.append(Known(value: value, raw: element))
+            } else {
+                foreign.append(Foreign(index: index, raw: element))
+            }
+        }
+        return (known, foreign)
     }
 }

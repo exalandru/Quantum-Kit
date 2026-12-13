@@ -47,8 +47,30 @@ public enum StoreError: Error, Equatable, Sendable {
     case noAppGroup(String)
     /// Another live process (`bundleId`) is already downloading this (model, variant); no duplicate download starts.
     case downloadInProgress(bundleId: String)
+    /// This client is too old for what it was asked to read or do (a newer schema major, a manifest that
+    /// `requires.storeClient` above `StoreClient.version`, a store whose `minClient` is above it). Distinct from
+    /// `corrupt` (the data is damaged) and from an offline catalogue: the data is fine, the app must be updated.
+    case updateRequired(UpdateReason)
+    /// The blob volume has less free space than the install needs (`needed` and `free` in bytes), or a write failed
+    /// with `ENOSPC` / `EDQUOT` (both nil: the sizes are not known at that point).
+    case notEnoughSpace(needed: Int64?, free: Int64?, volume: String?)
+}
+
+/// Why a client must be updated (`StoreError.updateRequired`).
+public enum UpdateReason: Equatable, Sendable {
+    /// A document with a schema major above the one this client reads (`quantum-catalog/2`).
+    case schema(String)
+    /// A manifest with `requires.storeClient` above `StoreClient.version`.
+    case storeClient(Int)
+    /// A store whose `store.json` `minClient` is above `StoreClient.version`.
+    case minClient(Int)
 }
 
 extension StoreError {
-    static func last(_ path: String) -> StoreError { .io(errno: errno, path: path) }
+    /// `.io` for the errno of the failed call; a full disk or an exhausted quota is `notEnoughSpace`.
+    static func last(_ path: String) -> StoreError { fromErrno(errno, path: path) }
+
+    static func fromErrno(_ code: Int32, path: String) -> StoreError {
+        code == ENOSPC || code == EDQUOT ? .notEnoughSpace(needed: nil, free: nil, volume: nil) : .io(errno: code, path: path)
+    }
 }

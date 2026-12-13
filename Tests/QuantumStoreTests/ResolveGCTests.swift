@@ -280,10 +280,17 @@ final class GateTransport: BlobTransport, @unchecked Sendable {
         try await install(store, m.built, .q8, app: "app.a", fake)
         try await store.removeRequirement(app: "app.a", modelId: "fake-model", variant: .q8)
         try FileManager.default.createDirectory(at: layout.leasesDir, withIntermediateDirectories: true)
-        // A newer lease schema written by a running process (ours): GC must refuse and delete nothing.
+        // A newer lease schema written by a running process (ours): GC must refuse and delete nothing. The refusal is the typed
+        // `updateRequired` (a newer major, K-I3); an undecodable lease of any other kind stays `unreadableLease`.
         let future = layout.leasesDir.appendingPathComponent("\(getpid())-com.example.newer.json")
         try Data(#"{"schema":"quantum-lease/2","pid":1}"#.utf8).write(to: future)
-        await #expect(throws: StoreError.unreadableLease(path: future.path)) { try await store.collectGarbage() }
+        await #expect(throws: StoreError.updateRequired(.schema("quantum-lease/2"))) { try await store.collectGarbage() }
+        let broken = layout.leasesDir.appendingPathComponent("\(getpid())-com.example.broken.json")
+        try Data("{nope".utf8).write(to: broken)
+        try FileManager.default.removeItem(at: future)
+        await #expect(throws: StoreError.unreadableLease(path: broken.path)) { try await store.collectGarbage() }
+        try FileManager.default.removeItem(at: broken)
+        try Data(#"{"schema":"quantum-lease/2","pid":1}"#.utf8).write(to: future)
         #expect(FileManager.default.fileExists(atPath: layout.manifestURL(modelId: "fake-model", variant: .q8, release: 1).path))
         #expect(store.blobs.contains(digest(m.q8Only)))
         // The same file under a dead pid is garbage, and GC proceeds.

@@ -261,19 +261,30 @@ func hasWhitespaceOutsideStrings(_ data: Data) -> Bool {
     }
 
     @Test func unknownMajorIsRefused() throws {
+        // K-I3: a higher major of a Kit document is `updateRequired` (not corrupt, not unsupported); the app-owned
+        // requirements document keeps the exact-identifier rule.
+        func expectUpdate(_ schema: String, sourceLocation: SourceLocation = #_sourceLocation, _ body: () throws -> Void) {
+            do { try body(); Issue.record("nothing thrown for \(schema)", sourceLocation: sourceLocation) }
+            catch let e as StoreError { #expect(e == .updateRequired(.schema(schema)), sourceLocation: sourceLocation) }
+            catch { Issue.record("\(error)", sourceLocation: sourceLocation) }
+        }
         for (type, schema) in [("model", "quantum-model/2"), ("catalog", "quantum-catalog/2")] {
             let json = "{\"schema\":\"\(schema)\"}"
             if type == "model" {
-                expectError(.unsupportedSchema(schema)) { _ = try ModelManifest.decode(from: Data(json.utf8)) }
+                expectUpdate(schema) { _ = try ModelManifest.decode(from: Data(json.utf8)) }
             } else {
-                expectError(.unsupportedSchema(schema)) { _ = try Catalogue.decode(from: Data(json.utf8)) }
+                expectUpdate(schema) { _ = try Catalogue.decode(from: Data(json.utf8)) }
             }
         }
-        expectError(.unsupportedSchema("quantum-installs/2")) {
+        expectUpdate("quantum-installs/2") {
             _ = try Installs.decode(from: Data("{\"schema\":\"quantum-installs/2\"}".utf8))
         }
-        expectError(.unsupportedSchema("quantum-store/2")) {
+        expectUpdate("quantum-store/2") {
             _ = try StoreInfo.decode(from: Data("{\"schema\":\"quantum-store/2\"}".utf8))
+        }
+        // A lower major, another name and a malformed version are unsupported, as before.
+        for bad in ["quantum-catalog/0", "quantum-other/1", "quantum-catalog/x", "quantum-catalog/1.", "quantum-catalog"] {
+            expectError(.unsupportedSchema(bad)) { _ = try Catalogue.decode(from: Data("{\"schema\":\"\(bad)\"}".utf8)) }
         }
         expectError(.unsupportedSchema("quantum-requirements/2")) {
             _ = try AppRequirements.decode(from: Data("{\"schema\":\"quantum-requirements/2\"}".utf8))

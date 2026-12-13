@@ -25,7 +25,7 @@ func isValidLogicalPath(_ s: String) -> Bool {
 extension ModelManifest {
     /// Validates spec §1 and §2.2. Throws the first violated rule as a `FormatError`.
     public func validate() throws {
-        guard schema == Self.schemaIdentifier else { throw FormatError.unsupportedSchema(schema) }
+        try SchemaVersion.require(schema, expected: Self.schemaIdentifier, policy: Self.schemaPolicy)
         guard isValidModelId(modelId) else { throw FormatError.invalidModelId(modelId) }
         guard release >= 1 else { throw FormatError.invalidRelease(release) }
 
@@ -98,9 +98,11 @@ extension ModelManifest {
 }
 
 extension Catalogue {
-    /// Validates spec §3: `sequence` ≥ 1, unique valid modelIds, variant keys are known variants.
+    /// Validates spec §3: `sequence` ≥ 1, unique valid modelIds, variant keys are known variants. This is the WRITER's check
+    /// (a publisher must never emit a key no client knows). A READER never reaches the key rule with a document of a newer
+    /// writer: `Catalogue.init(from:)` leaves unknown variant keys out of their entry before `validate()` runs.
     public func validate() throws {
-        guard schema == Self.schemaIdentifier else { throw FormatError.unsupportedSchema(schema) }
+        try SchemaVersion.require(schema, expected: Self.schemaIdentifier, policy: Self.schemaPolicy)
         guard sequence >= 1 else { throw FormatError.invalidSequence(sequence) }
         var seen = Set<String>()
         for entry in models {

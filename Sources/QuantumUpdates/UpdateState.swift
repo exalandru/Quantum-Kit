@@ -6,7 +6,7 @@ public protocol UpdateStateStore: AnyObject, Sendable {
     var enabled: Bool { get set }
     /// When the network was last asked (successfully or not): the once-a-day throttle.
     var lastAttempt: Date? { get set }
-    /// Offer test versions (pre-releases, `rc`) too. True by default in v1; the user can turn it off.
+    /// Offer test versions (pre-releases, `rc`) too. Off by default (`DefaultsUpdateState`): a stable build offers finals only until the user turns it on.
     var testVersions: Bool { get set }
     /// Tags of the newest final release and of the newest release of any kind seen, so the notice survives launches without asking again.
     var latestStableTag: String? { get set }
@@ -28,7 +28,7 @@ public final class DefaultsUpdateState: UpdateStateStore, @unchecked Sendable {
         set { defaults.set(newValue, forKey: Self.enabledKey) }
     }
     public var testVersions: Bool {
-        get { defaults.object(forKey: Self.testVersionsKey) as? Bool ?? true }
+        get { defaults.object(forKey: Self.testVersionsKey) as? Bool ?? false }
         set { defaults.set(newValue, forKey: Self.testVersionsKey) }
     }
     public var latestStableTag: String? {

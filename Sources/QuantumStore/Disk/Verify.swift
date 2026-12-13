@@ -33,7 +33,8 @@ extension ModelStore {
         guard !bad.isEmpty else { return report }
         return try await lockedBlobs { layout in
             let blobs = BlobStore(layout: layout)
-            var installs = try Self.readInstalls(layout.installsJSON)
+            let document = try InstallsDocument.read(layout.installsJSON)
+            var installs = document.installs
             var corrupt = Set<String>()
             for b in bad {
                 let path = try blobs.url(for: b.digest).path
@@ -57,7 +58,7 @@ extension ModelStore {
             }
             if keep.count != installs.installed.count {
                 installs.installed = keep
-                try AtomicFile.write(try installs.canonicalData, to: layout.installsJSON)
+                try AtomicFile.write(try document.encoded(installs), to: layout.installsJSON)
             }
             return report
         }

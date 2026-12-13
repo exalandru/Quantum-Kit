@@ -19,6 +19,19 @@ public struct DownloadRecord: Codable, Sendable, Hashable {
 
     public var fraction: Double { bytesTotal > 0 ? min(1, Double(bytesDone) / Double(bytesTotal)) : 0 }
 
+    /// What a file of `downloads/` is to this client (schema tolerance, K-I3): a record it can use, a record of a newer
+    /// writer it cannot decode (left alone: it is not this client's to delete), or garbage.
+    enum Reading { case record(DownloadRecord), foreign, garbage }
+
+    static func read(_ data: Data) -> Reading {
+        if let r = try? JSONDecoder().decode(DownloadRecord.self, from: data) {
+            return SchemaVersion.compare(r.schema, expected: schemaIdentifier) == .compatible ? .record(r) : .foreign
+        }
+        if let tree = try? JSONValue(jsonData: data), let schema = tree["schema"]?.stringValue,
+           SchemaVersion.compare(schema, expected: schemaIdentifier) != .unsupported { return .foreign }
+        return .garbage
+    }
+
     var asLease: Lease { Lease(pid: pid, processStart: processStart, bundleId: bundleId) }
     var isLive: Bool { LeaseFiles.isLive(asLease) }
 
@@ -91,8 +104,7 @@ extension ModelStore {
         var out: [DownloadRecord] = []
         for n in names.sorted() where n.hasSuffix(".json") && !n.hasPrefix("paused-") {
             guard let data = try? Data(contentsOf: dir.appendingPathComponent(n)),
-                  let r = try? JSONDecoder().decode(DownloadRecord.self, from: data),
-                  r.schema == DownloadRecord.schemaIdentifier, r.isLive else { continue }
+                  case .record(let r) = DownloadRecord.read(data), r.isLive else { continue }
             if excludingOwn && r.pid == Int(getpid()) && r.bundleId == bundleId { continue }
             out.append(r)
         }
@@ -110,8 +122,12 @@ extension ModelStore {
             let fm = FileManager.default
             for n in (try? fm.contentsOfDirectory(atPath: layout.downloadsDir.path)) ?? [] where n.hasSuffix(".json") && !n.hasPrefix("paused-") {
                 let u = layout.downloadsDir.appendingPathComponent(n)
-                guard let data = try? Data(contentsOf: u), let r = try? JSONDecoder().decode(DownloadRecord.self, from: data) else {
-                    unlink(u.path); continue
+                guard let data = try? Data(contentsOf: u) else { unlink(u.path); continue }
+                let r: DownloadRecord
+                switch DownloadRecord.read(data) {
+                case .record(let record): r = record
+                case .foreign: continue  // a newer writer's record: not ours to delete
+                case .garbage: unlink(u.path); continue
                 }
                 if !r.isLive { unlink(u.path); continue }
                 if r.modelId == modelId && r.variant == variant && !(r.pid == Int(getpid()) && r.bundleId == id) {
