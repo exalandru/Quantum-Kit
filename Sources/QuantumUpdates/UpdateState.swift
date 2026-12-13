@@ -6,7 +6,7 @@ public protocol UpdateStateStore: AnyObject, Sendable {
     var enabled: Bool { get set }
     /// When the network was last asked (successfully or not): the once-a-day throttle.
     var lastAttempt: Date? { get set }
-    /// Offer test versions (pre-releases, `rc`) too. Off by default (`DefaultsUpdateState`): a stable build offers finals only until the user turns it on.
+    /// Offer test versions (pre-releases, `rc`) too. By default (`DefaultsUpdateState`) a test version offers test versions and a final offers finals only; the user's choice wins.
     var testVersions: Bool { get set }
     /// Tags of the newest final release and of the newest release of any kind seen, so the notice survives launches without asking again.
     var latestStableTag: String? { get set }
@@ -21,14 +21,22 @@ public final class DefaultsUpdateState: UpdateStateStore, @unchecked Sendable {
     public static let enabledKey = "quantum.updateCheck.enabled"
     public static let testVersionsKey = "quantum.updateCheck.testVersions"
     private let defaults: UserDefaults
-    public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
+    private let prereleaseBuild: Bool
+    /// `prereleaseBuild`: the running build is itself a test version (`QuantumPrerelease` in its Info.plist). Someone running
+    /// a release candidate is offered the next one; someone on a final is offered finals only. Either can change it.
+    public init(defaults: UserDefaults = .standard, prereleaseBuild: Bool = DefaultsUpdateState.runningIsPrerelease()) {
+        self.defaults = defaults; self.prereleaseBuild = prereleaseBuild
+    }
+    public static func runningIsPrerelease(bundle: Bundle = .main) -> Bool {
+        !((bundle.object(forInfoDictionaryKey: "QuantumPrerelease") as? String) ?? "").isEmpty
+    }
 
     public var enabled: Bool {
         get { defaults.object(forKey: Self.enabledKey) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Self.enabledKey) }
     }
     public var testVersions: Bool {
-        get { defaults.object(forKey: Self.testVersionsKey) as? Bool ?? false }
+        get { defaults.object(forKey: Self.testVersionsKey) as? Bool ?? prereleaseBuild }
         set { defaults.set(newValue, forKey: Self.testVersionsKey) }
     }
     public var latestStableTag: String? {
