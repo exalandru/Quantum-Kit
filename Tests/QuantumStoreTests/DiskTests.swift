@@ -433,8 +433,7 @@ final class OverlapCounter: @unchecked Sendable {
 @Suite struct ConcurrentReadTests {
     /// A second process rewrites `installs.json` and `catalog.json` over and over (temp + rename under the lock) while this
     /// process reads and decodes both without the lock, as an app does. Every read must return a complete document: a
-    /// reader never sees a torn file nor a decode error. (The reader failures logged in QU's `make test-app` were not
-    /// this; see build/agents/store-race/REPORT.md.)
+    /// reader never sees a torn file nor a decode error.
     @Test func readersNeverSeeATornFileWhileAnotherProcessRewrites() async throws {
         let root = try freshDirectory(); defer { try? FileManager.default.removeItem(at: root) }
         let store = ModelStore(layout: StoreLayout(root: root), bundleId: "reader")

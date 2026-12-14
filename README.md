@@ -29,11 +29,10 @@ Shared Swift package of the Quantum suite.
   the `QuantumSafety` product (the input guard) keeps linking no MLX (a SwiftPM product links all its targets). Apps add
   `.package(path: ".../QuantumKit/ContentFilter")`. Tests: run `../scripts/swift-test-guarded.sh` from `ContentFilter/`; golden
   parity against PyTorch (`scripts/gen-golden.py`, fixtures in `Tests/ContentFilterTests/Fixtures`), weights from the staged store
-  model (`QUANTUM_CF_WEIGHTS`). Details: `build/agents/content-filter/REPORT.md`.
+  model (`QUANTUM_CF_WEIGHTS`, or staged under `$QUANTUM_DEV_DATA`).
 
 The normative format is specified in
-`$QUANTUM_DEV_DATA/Projects/Quantum-Suite/QuantumPortal/docs/specs/model-store-format.md` (Quantum Portal repo,
-`docs/specs/model-store-format.md`).
+`docs/specs/model-store-format.md` in the Quantum Portal repository.
 
 ## Models your app converts itself (`local-conversion`)
 
@@ -99,6 +98,8 @@ TEST_MEM_LIMIT_GB=8 scripts/swift-test-guarded.sh -c release
 ```
 
 After a run, `pgrep -fl swiftpm-testing-helper` must print nothing.
+
+Parity tests and golden captures need upstream checkpoints: set `QUANTUM_DEV_DATA` to the folder that holds them; without it those tests skip.
 
 ## License
 

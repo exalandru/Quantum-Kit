@@ -5,7 +5,7 @@ import QuantumUpdates
 import SwiftUI
 
 /// The in-app Models sheet every suite app presents (`quantum-requirements.json` rows over the shared store).
-/// Drawn to `QuantumPortal/.hermes/mockups/models-sheet.html`: 780 pt wide, panel colour, rounded bottom corners; the
+/// Layout: 780 pt wide, panel colour, rounded bottom corners; the
 /// app attaches it under its toolbar over a dimmed window (`Theme.sheetBackdrop` + blur).
 public struct ModelsSheet: View {
     public enum PortalLink: Sendable { case automatic, shown, hidden }

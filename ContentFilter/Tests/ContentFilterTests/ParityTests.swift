@@ -9,7 +9,7 @@ import Testing
 /// `Fixtures/golden.json` and `Fixtures/images/*.png` are generated, never edited by hand.
 ///
 /// The weights (172 MB) are not in the repo: the tests look at `$QUANTUM_CF_WEIGHTS` (a file or a folder with `model.safetensors`; for the
-/// q8 test `$QUANTUM_CF_WEIGHTS_Q8`), then at the staged store model (`QuantumPublish/build/staging/content-filter-freepik/{native,q8}`).
+/// q8 test `$QUANTUM_CF_WEIGHTS_Q8`), then at the staged store model (`$QUANTUM_DEV_DATA/ContentFilter/{native,q8}`; unset: skip).
 /// Without weights the weight-dependent tests are SKIPPED (trait `.enabled(if:)`, shown as skipped, never failed); the preprocessing, rope
 /// and sampling tests need none. `QUANTUM_CF_NO_STAGING=1` ignores the staged copy (to exercise the no-weights path).
 struct Golden: Decodable {
@@ -39,8 +39,9 @@ enum Fx {
     static func weights(env: String, store: String) -> URL? {
         var cands: [String] = []
         if let e = ProcessInfo.processInfo.environment[env] { cands.append(e) }
-        if ProcessInfo.processInfo.environment["QUANTUM_CF_NO_STAGING"] == nil {
-            cands.append("$QUANTUM_DEV_DATA/Projects/Quantum-Suite/QuantumPublish/build/staging/content-filter-freepik/\(store)/model")
+        if ProcessInfo.processInfo.environment["QUANTUM_CF_NO_STAGING"] == nil,
+           let dev = ProcessInfo.processInfo.environment["QUANTUM_DEV_DATA"], !dev.isEmpty {
+            cands.append("\(dev)/ContentFilter/\(store)/model")
         }
         // A candidate counts only when the weights are really there: the file itself, or a folder holding `model.safetensors`
         // (the staged folder stays behind, empty, once the model is published).

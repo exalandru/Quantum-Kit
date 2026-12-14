@@ -27,7 +27,7 @@ private struct PlannedFile {
 }
 
 extension ModelStore {
-    /// Installs `variant` of `entry` for `app` (spec §5.1). See the order documented in the S3 brief.
+    /// Installs `variant` of `entry` for `app` (spec §5.1; the order of the steps is fixed there).
     public func install(
         entry: CatalogueEntry,
         variant: Variant,

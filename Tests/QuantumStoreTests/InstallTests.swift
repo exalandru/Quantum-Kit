@@ -501,7 +501,7 @@ let yes: @Sendable (LicensePrompt) async -> Bool = { _ in true }
         #expect(partFiles(layout).isEmpty)
     }
 
-    // MARK: - Extra witnesses for decisions in the brief
+    // MARK: - Extra witnesses for the install decisions
 
     @Test func localConversionIsNotInstallable() async throws {
         let (store, _) = try makeStore()

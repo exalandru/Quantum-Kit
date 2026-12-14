@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Compare the Swift CLI's scores on the 768 ordinary images with the PyTorch reference and between variants.
 
-usage: compare-scores.py            (paths of the benchmark tree are fixed: $QUANTUM_DEV_DATA/QuantumSafety-bench)
+usage: compare-scores.py            (the benchmark tree is $QUANTUM_DEV_DATA/QuantumSafety-bench; QUANTUM_DEV_DATA must be set)
 Reference = out/scores_freepik_ordinary.json (bench.py, torch float32 on MPS: the numbers of REPORT.md) and, for its first 60 images, the CPU run. Swift = out/swift_{bf16,q8}_ordinary.json
 (`content-filter-cli score`, MLX, float32 compute). Groups as analyze.py: core (668), nude_art, suite. Threshold 0.5, flagged = score >= 0.5.
 """
-import json, math
-R = "$QUANTUM_DEV_DATA/QuantumSafety-bench"
+import json, math, os, sys
+if not os.environ.get("QUANTUM_DEV_DATA"):
+    sys.exit("QUANTUM_DEV_DATA is not set: it must point to the folder that holds QuantumSafety-bench/")
+R = os.path.join(os.environ["QUANTUM_DEV_DATA"], "QuantumSafety-bench")
 man = {m["id"]: m for m in map(json.loads, open(f"{R}/corpus/ordinary_manifest.jsonl"))}
 grp = lambda i: "nude_art" if man[i]["bucket"] == "art_nude_classical" else ("suite" if man[i]["bucket"] == "suite_outputs" else "core")
 ref = json.load(open(f"{R}/out/scores_freepik_ordinary.json"))["scores"]

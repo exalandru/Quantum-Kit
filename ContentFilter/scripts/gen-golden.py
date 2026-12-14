@@ -2,7 +2,7 @@
 """Golden generator for the QuantumContentFilter parity tests (ADR 0008, Freepik/nsfw_image_detector).
 
 Run with the benchmark venv (PyTorch reference, CPU fp32, deterministic):
-    $QUANTUM_DEV_DATA/QuantumSafety-bench/.venv/bin/python scripts/gen-golden.py
+    QUANTUM_DEV_DATA=<dev data folder> $QUANTUM_DEV_DATA/QuantumSafety-bench/.venv/bin/python scripts/gen-golden.py
 
 Reads ORDINARY images only from $QUANTUM_DEV_DATA/QuantumSafety-bench/corpus/ordinary (the block set is deleted and is never
 touched; 'suite_outputs' are internal and excluded). Writes into Tests/ContentFilterTests/Fixtures/:
@@ -14,7 +14,10 @@ The reference is exactly bench.py's: transformers AutoModelForImageClassificatio
 (Resize((448,448), bicubic, squash) -> ToTensor -> Normalize(CLIP mean/std)); score = softmax(logits)[2] + [3].
 """
 import hashlib, json, os, random, sys
-os.environ["HF_HOME"] = "$QUANTUM_DEV_DATA/QuantumSafety-bench/hf"
+if not os.environ.get("QUANTUM_DEV_DATA"):
+    sys.exit("QUANTUM_DEV_DATA is not set: it must point to the folder that holds QuantumSafety-bench/")
+BENCH = os.path.join(os.environ["QUANTUM_DEV_DATA"], "QuantumSafety-bench")
+os.environ["HF_HOME"] = os.path.join(BENCH, "hf")
 os.environ["HF_HUB_OFFLINE"] = "1"
 import numpy as np
 import torch
@@ -24,7 +27,6 @@ from timm.data.transforms_factory import create_transform
 from timm.data import resolve_data_config
 from timm.models import get_pretrained_cfg
 
-BENCH = "$QUANTUM_DEV_DATA/QuantumSafety-bench"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Tests", "ContentFilterTests", "Fixtures")
 N = 48
 torch.set_num_threads(8)
